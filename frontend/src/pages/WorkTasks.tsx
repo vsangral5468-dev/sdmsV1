@@ -23,6 +23,8 @@ type WorkTask = {
   assigned_to_user_id?: string;
   assigned_by_user_id?: string;
   created_by_user_id?: string;
+  office_file_id?: string | null;
+  task_issued_by_contact_id?: string | null;
   receipt_id?: string | null;
   due_at?: string | null;
   submitted_at?: string | null;
@@ -83,6 +85,31 @@ type ReceiptAttachment = {
   retention_type?: string | null;
   document_asset_id?: string | null;
   open_path?: string | null;
+};
+type OfficeFileOption = {
+  id: string;
+  file_number: string;
+  file_title: string;
+  pertains_to_type?: string | null;
+  pertains_to_contact_id?: string | null;
+  pertains_to_unit_id?: string | null;
+  pertains_to_name?: string | null;
+  pertains_to_rank?: string | null;
+  pertains_to_organization?: string | null;
+};
+type IssuerContactOption = {
+  id: string;
+  contact_name: string;
+  identity_scope: 'INTERNAL' | 'EXTERNAL' | string;
+  designation?: string | null;
+  organization?: string | null;
+};
+type ReceiptOption = {
+  id: string;
+  diary_number: string;
+  document_title?: string | null;
+  subject?: string | null;
+  office_file_id: string;
 };
 type LinkedReceipt = {
   receipt: {
@@ -186,6 +213,14 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   const [instructions, setInstructions] = useState('');
   const [assignee, setAssignee] = useState('');
   const [receiptId, setReceiptId] = useState('');
+  const [officeFileId, setOfficeFileId] = useState('');
+  const [taskIssuerContactId, setTaskIssuerContactId] = useState('');
+  const [officeFiles, setOfficeFiles] = useState<OfficeFileOption[]>([]);
+  const [issuerContacts, setIssuerContacts] = useState<IssuerContactOption[]>([]);
+  const [availableReceipts, setAvailableReceipts] = useState<ReceiptOption[]>([]);
+  const [fileSearch, setFileSearch] = useState('');
+  const [creationOptionsLoading, setCreationOptionsLoading] = useState(false);
+  const [creationOptionsError, setCreationOptionsError] = useState('');
   const [priority, setPriority] = useState('NORMAL');
   const [dueAt, setDueAt] = useState('');
 
@@ -195,6 +230,29 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       ['SYSTEM_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(role.toUpperCase())
     )
   );
+
+  const loadCreationOptions = useCallback(async (selectedFileId = '') => {
+    setCreationOptionsLoading(true);
+    setCreationOptionsError('');
+    try {
+      const query = selectedFileId ? `?office_file_id=${encodeURIComponent(selectedFileId)}` : '';
+      const result = await apiRequest<{
+        files?: OfficeFileOption[];
+        contacts?: IssuerContactOption[];
+        receipts?: ReceiptOption[];
+      }>(`/api/tasks/creation-options${query}`, token);
+      setOfficeFiles(result.files ?? []);
+      setIssuerContacts(result.contacts ?? []);
+      setAvailableReceipts(result.receipts ?? []);
+    } catch (error) {
+      setCreationOptionsError(error instanceof Error ? error.message : 'Unable to load task creation options.');
+      setOfficeFiles([]);
+      setIssuerContacts([]);
+      setAvailableReceipts([]);
+    } finally {
+      setCreationOptionsLoading(false);
+    }
+  }, [token]);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -227,7 +285,11 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     }
   }, [token]);
 
-  useEffect(() => { void Promise.resolve().then(async () => { await loadUsers(); await loadTasks(); }); }, [loadUsers, loadTasks]);
+  useEffect(() => { void Promise.resolve().then(async () => {
+    await loadUsers();
+    await loadTasks();
+    if (isAdmin) await loadCreationOptions();
+  }); }, [loadUsers, loadTasks, loadCreationOptions, isAdmin]);
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -458,11 +520,15 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     event.preventDefault();
     if (!title.trim()) { toast('Enter a task title.', 'error'); return; }
     if (!instructions.trim()) { toast('Enter the instructions for this task.', 'error'); return; }
+    if (!officeFileId) { toast('Select the Office File related to this task.', 'error'); return; }
+    if (!taskIssuerContactId) { toast('Select who issued or originated this task.', 'error'); return; }
     if (!assignee) { toast('Select an active employee to assign this task.', 'error'); return; }
     const payload: Record<string, unknown> = {
       title: title.trim(),
       instructions: instructions.trim(),
       assigned_to_user_id: assignee,
+      office_file_id: officeFileId,
+      task_issued_by_contact_id: taskIssuerContactId,
       priority,
     };
     if (receiptId.trim()) payload.receipt_id = receiptId.trim();
@@ -474,7 +540,8 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
         body: JSON.stringify(payload),
       });
       toast('Task assigned successfully.', 'success');
-      setTitle(''); setInstructions(''); setReceiptId(''); setPriority('NORMAL'); setDueAt('');
+      setTitle(''); setInstructions(''); setReceiptId(''); setOfficeFileId(''); setTaskIssuerContactId('');
+      setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]);
       await loadTasks(true);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Task assignment failed.', 'error');
@@ -539,31 +606,82 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <label>Task title <span className="required-mark">*</span>
             <input value={title} onChange={event => setTitle(event.target.value)} maxLength={300} required placeholder="e.g. Review incoming correspondence" />
           </label>
-          <label>Assign to <span className="required-mark">*</span>
-            <select value={assignee} onChange={event => setAssignee(event.target.value)} required disabled={loadingUsers || !!usersError}>
-              <option value="">{loadingUsers ? 'Loading active users…' : 'Select an assignee (you may select yourself)'}</option>
-              {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} — {item.username}{item.roles?.length ? ` (${item.roles.join(', ')})` : ''}</option>)}
-            </select>
-          </label>
           <label>Priority
             <select value={priority} onChange={event => setPriority(event.target.value)}>
               <option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
             </select>
           </label>
-          <label>Due date and time
-            <input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} />
-          </label>
-          <label>Receipt ID <span className="optional-label">Optional</span>
-            <input value={receiptId} onChange={event => setReceiptId(event.target.value)} placeholder="Link an existing receipt ID" />
-            <small className="field-help">Leave blank for a standalone task.</small>
-          </label>
           <label className="form-full">Instructions <span className="required-mark">*</span>
             <textarea value={instructions} onChange={event => setInstructions(event.target.value)} rows={3} maxLength={10000} required placeholder="Describe the required work, context and expected outcome." />
           </label>
+          <label className="form-full">Search Office Files
+            <input value={fileSearch} onChange={event => setFileSearch(event.target.value)} placeholder="Search file number or subject" />
+          </label>
+          <label className="form-full">Related Office File <span className="required-mark">*</span>
+            <select value={officeFileId} required disabled={creationOptionsLoading || !!creationOptionsError}
+              onChange={event => {
+                const nextId = event.target.value;
+                setOfficeFileId(nextId);
+                setReceiptId('');
+                setAvailableReceipts([]);
+                if (nextId) void loadCreationOptions(nextId);
+              }}>
+              <option value="">{creationOptionsLoading ? 'Loading Office Files…' : 'Select an active Office File'}</option>
+              {officeFiles.filter(file => `${file.file_number} ${file.file_title}`.toLowerCase().includes(fileSearch.trim().toLowerCase())).map(file =>
+                <option key={file.id} value={file.id}>{file.file_number} — {file.file_title}</option>
+              )}
+            </select>
+            <small className="field-help">Every task must relate to an existing active Office File.</small>
+          </label>
+          <label className="form-full">File pertains to <span className="optional-label">Automatically from Office File</span>
+            <input readOnly value={officeFiles.find(file => file.id === officeFileId)?.pertains_to_name || 'Not recorded on this Office File'} />
+            <small className="field-help">This is read-only. It comes from the Pertains To information saved when the Office File was created.</small>
+          </label>
+          <label className="form-full">Registered DAK reference <span className="optional-label">Optional</span>
+            <select value={receiptId} disabled={!officeFileId || creationOptionsLoading}
+              onChange={event => setReceiptId(event.target.value)}>
+              <option value="">No Reference</option>
+              {availableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
+                {receipt.diary_number} — {receipt.subject || receipt.document_title || 'Registered DAK'}
+              </option>)}
+            </select>
+            <small className="field-help">Only DAK records linked to the selected Office File are listed. No Reference keeps the Office File link.</small>
+          </label>
+          <label className="form-full">Task issued by <span className="required-mark">*</span>
+            <select value={taskIssuerContactId} onChange={event => setTaskIssuerContactId(event.target.value)} required disabled={creationOptionsLoading || !!creationOptionsError}>
+              <option value="">Select the person or organization that issued this task</option>
+              <optgroup label="Internal contacts">
+                {issuerContacts.filter(contact => contact.identity_scope === 'INTERNAL').map(contact =>
+                  <option key={contact.id} value={contact.id}>{contact.contact_name}{contact.designation ? ` — ${contact.designation}` : ''}</option>
+                )}
+              </optgroup>
+              <optgroup label="External contacts">
+                {issuerContacts.filter(contact => contact.identity_scope !== 'INTERNAL').map(contact =>
+                  <option key={contact.id} value={contact.id}>{contact.contact_name}{contact.organization ? ` — ${contact.organization}` : ''}</option>
+                )}
+              </optgroup>
+            </select>
+            <small className="field-help">Independent from the Office File's automatically populated Pertains To contact.</small>
+          </label>
+          <label>Assign to <span className="required-mark">*</span>
+            <select value={assignee} onChange={event => setAssignee(event.target.value)} required disabled={loadingUsers || !!usersError}>
+              <option value="">{loadingUsers ? 'Loading active users…' : 'Select an Admin or user'}</option>
+              {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} — {item.username}{item.roles?.length ? ` (${item.roles.join(', ')})` : ''}</option>)}
+            </select>
+          </label>
+          <label>Due date and time
+            <input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} />
+          </label>
+          {creationOptionsError && <div className="task-error form-full"><b>Could not load Office Files or contacts</b><span>{creationOptionsError}</span><button className="button secondary tiny" type="button" onClick={() => void loadCreationOptions(officeFileId)}>Retry</button></div>}
           {usersError && <div className="task-error form-full"><b>Could not load employees</b><span>{usersError}</span><button className="button secondary tiny" type="button" onClick={() => void loadUsers()}>Retry</button></div>}
           <div className="form-actions form-full">
-            <button className="button secondary" type="button" onClick={() => { setTitle(''); setInstructions(''); setAssignee(''); setReceiptId(''); setPriority('NORMAL'); setDueAt(''); }}>Clear form</button>
-            <button className="button primary" type="submit" disabled={saving || loadingUsers || !!usersError || users.length === 0}>{saving ? 'Assigning…' : '＋ Assign task'}</button>
+            <button className="button secondary" type="button" onClick={() => {
+              setTitle(''); setInstructions(''); setAssignee(''); setReceiptId(''); setOfficeFileId('');
+              setTaskIssuerContactId(''); setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]);
+            }}>Clear form</button>
+            <button className="button primary" type="submit" disabled={saving || loadingUsers || !!usersError || creationOptionsLoading || !!creationOptionsError || users.length === 0 || officeFiles.length === 0}>
+              {saving ? 'Assigning…' : '＋ Assign task'}
+            </button>
           </div>
         </form>
       </section>}
