@@ -1,0 +1,23 @@
+-> Elasticsearch security features have been automatically configured!
+-> Authentication is enabled and cluster connections are encrypted.
+-> Cluster state encryption has been automatically configured.
+
+->  Password for the elastic user (reset with `bin/elasticsearch-reset-password -u elastic`):
+  oFk-ioGkli2DEq1MJL=t
+
+->  HTTP CA certificate SHA-256 fingerprint:
+  ee27458eccf0f9209ca180eaa9bf02072d94495cd902d3a66353cd948e2c40c6
+
+->  Configure Kibana to use this cluster:
+* Run Kibana and click the configuration link in the terminal when Kibana starts.
+* Copy the following enrollment token and paste it into Kibana in your browser (valid for the next 30 minutes):
+  eyJ2ZXIiOiI4LjE0LjAiLCJhZHIiOlsiMTAuMTAuMTAuMzU6OTIwMCJdLCJmZ3IiOiJlZTI3NDU4ZWNjZjBmOTIwOWNhMTgwZWFhOWJmMDIwNzJkOTQ0OTVjZDkwMmQzYTY2MzUzY2Q5NDhlMmM0MGM2Iiwia2V5IjoibVc0UTBLRUJzX01jTm1CR2phMU86dGJaNFUyNmo4MFBDbkJpZzVZaE54ZyJ9
+
+->  Configure other nodes to join this cluster:
+* On this node:
+  - Create an enrollment token with `bin/elasticsearch-create-enrollment-token -s node`.
+  - Uncomment the transport.host setting at the end of config/elasticsearch.yml.
+  - Restart Elasticsearch.
+* On other nodes:
+  - Start Elasticsearch with `bin/elasticsearch --enrollment-token <token>`, using the enrollment token that you generated.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -1,0 +1,2 @@
+[lint]
+ignore = ["B008", "BLE001", "ASYNC230", "RUF013", "SIM102", "SIM118"]

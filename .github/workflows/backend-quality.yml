@@ -1,0 +1,60 @@
+name: Backend quality
+
+on:
+  push:
+    branches: [feature/search-preview-download]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-quality.yml"
+  pull_request:
+    branches: [feature/search-preview-download, feature/golden-dak-ingestion-search]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend and test dependencies
+        working-directory: backend
+        run: >-
+          python -m pip install
+          "fastapi>=0.120,<1.0"
+          "uvicorn[standard]>=0.38,<1.0"
+          "sqlalchemy>=2.0,<3.0"
+          "psycopg[binary]>=3.2,<4.0"
+          "pydantic-settings>=2.11,<3.0"
+          "alembic>=1.17,<2.0"
+          "python-multipart>=0.0.20,<1.0"
+          "pwdlib[argon2]>=0.3.1,<0.4.0"
+          "pyjwt>=2.15.1,<3.0.0"
+          "pymupdf>=1.26,<2.0"
+          "pytesseract>=0.3.13,<0.4"
+          "Pillow>=11,<13"
+          "pypdf>=5,<7"
+          "python-docx>=1.1,<2.0"
+          "openpyxl>=3.1,<4.0"
+          "xlrd>=2,<3"
+          "python-pptx>=1.0,<2.0"
+          "opensearch-py>=2.8,<4.0"
+          "pytest>=8.4,<10.0"
+          "httpx>=0.28,<1.0"
+      - name: Compile backend and migration modules
+        run: python -m compileall -q backend/app backend/migrations
+      - name: Validate Alembic migration chain (offline SQL generation)
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://smartdms:smartdms@localhost:5432/smartdms
+        run: python -m alembic upgrade --sql head > /tmp/smartdms-migrations.sql
+      - name: Run backend tests
+        working-directory: backend
+        run: python -m pytest -q

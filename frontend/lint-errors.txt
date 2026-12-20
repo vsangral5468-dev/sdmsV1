@@ -1,0 +1,595 @@
+﻿
+> frontend@0.0.0 lint
+> eslint .
+
+
+E:\SmartDMS\frontend\src\pages\Admin.tsx
+  71:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Admin.tsx:71:26
+  69 |   }, [token, includeInactive]);
+  70 |
+> 71 |   useEffect(() => { void loadUsers(); }, [loadUsers]);
+     |                          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  72 |
+  73 |   async function createUser(event: FormEvent<HTMLFormElement>) {
+  74 |     event.preventDefault();  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\Approvals.tsx
+  86:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Approvals.tsx:86:26
+  84 |   }, []);
+  85 |
+> 86 |   useEffect(() => { void loadPending(); }, [loadPending]);
+     |                          ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  87 |   useEffect(() => { void loadDrafts(); }, [loadDrafts]);
+  88 |   useEffect(() => { void loadRoutes(); }, [loadRoutes]);
+  89 |   useEffect(() => { void loadPosts(); }, [loadPosts]);                                                                                                react-hooks/set-state-in-effect
+  87:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Approvals.tsx:87:26
+  85 |
+  86 |   useEffect(() => { void loadPending(); }, [loadPending]);
+> 87 |   useEffect(() => { void loadDrafts(); }, [loadDrafts]);
+     |                          ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  88 |   useEffect(() => { void loadRoutes(); }, [loadRoutes]);
+  89 |   useEffect(() => { void loadPosts(); }, [loadPosts]);
+  90 |                                                                                                           react-hooks/set-state-in-effect
+  88:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Approvals.tsx:88:26
+  86 |   useEffect(() => { void loadPending(); }, [loadPending]);
+  87 |   useEffect(() => { void loadDrafts(); }, [loadDrafts]);
+> 88 |   useEffect(() => { void loadRoutes(); }, [loadRoutes]);
+     |                          ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  89 |   useEffect(() => { void loadPosts(); }, [loadPosts]);
+  90 |
+  91 |   const submittable = drafts.filter(d => d.draft_status === "WORKING" || d.draft_status === "REJECTED");  react-hooks/set-state-in-effect
+  89:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Approvals.tsx:89:26
+  87 |   useEffect(() => { void loadDrafts(); }, [loadDrafts]);
+  88 |   useEffect(() => { void loadRoutes(); }, [loadRoutes]);
+> 89 |   useEffect(() => { void loadPosts(); }, [loadPosts]);
+     |                          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  90 |
+  91 |   const submittable = drafts.filter(d => d.draft_status === "WORKING" || d.draft_status === "REJECTED");
+  92 |                                                              react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\Contacts.tsx
+   69:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Contacts.tsx:69:26
+  67 |   }, [query, typeFilter, toast]);
+  68 |
+> 69 |   useEffect(() => { void loadLookups(); }, [loadLookups]);
+     |                          ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  70 |   useEffect(() => { void loadRows(query, typeFilter); }, [loadRows, query, typeFilter]);
+  71 |
+  72 |   const update = <K extends keyof CreateContact>(key: K, value: CreateContact[K]) =>                     react-hooks/set-state-in-effect
+   70:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Contacts.tsx:70:26
+  68 |
+  69 |   useEffect(() => { void loadLookups(); }, [loadLookups]);
+> 70 |   useEffect(() => { void loadRows(query, typeFilter); }, [loadRows, query, typeFilter]);
+     |                          ^^^^^^^^ Avoid calling setState() directly within an effect
+  71 |
+  72 |   const update = <K extends keyof CreateContact>(key: K, value: CreateContact[K]) =>
+  73 |     setForm(current => ({ ...current, [key]: value }));  react-hooks/set-state-in-effect
+  199:24  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-explicit-any
+  201:24  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-explicit-any
+  216:33  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-explicit-any
+  218:41  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\pages\DakMarking.tsx
+  68:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakMarking.tsx:68:26
+  66 |   }, [receiptId, toast]);
+  67 |
+> 68 |   useEffect(() => { void loadAll(); }, [loadAll]);
+     |                          ^^^^^^^ Avoid calling setState() directly within an effect
+  69 |
+  70 |   const ready = lookups.posts.length > 0 && users.length > 0 && lookups.actions.length > 0 && lookups.priorities.length > 0;
+  71 |  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx
+  108:7   error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx:108:7
+  106 |       .catch(() => { if (active) setOfficeFiles([]); })
+  107 |     if (active && form.office_file_id) {
+> 108 |       setForm(current => ({ ...current, office_file_id: "" }));
+      |       ^^^^^^^ Avoid calling setState() directly within an effect
+  109 |     }
+  110 |     return () => { active = false; };
+  111 |   }, [form.section_id]);                                                                          react-hooks/set-state-in-effect
+  111:6   warning  React Hook useEffect has a missing dependency: 'form.office_file_id'. Either include it or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          react-hooks/exhaustive-deps
+  123:7   error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx:123:7
+  121 |   useEffect(() => {
+  122 |     if (!form.section_id) {
+> 123 |       setCategories([]);
+      |       ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  124 |       return;
+  125 |     }
+  126 |     let active = true;                                                                                                                                                                                      react-hooks/set-state-in-effect
+  135:7   error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx:135:7
+  133 |   useEffect(() => {
+  134 |     if (form.category_id) {
+> 135 |       setLoadingSubcats(true);
+      |       ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  136 |       listSubcategories(form.category_id)
+  137 |         .then((result: { items?: SubcategoryOption[] }) => setSubcategories(result.items ?? []))
+  138 |         .catch(() => setSubcategories([]))                                 react-hooks/set-state-in-effect
+  176:26  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx:176:26
+  174 |   }, [limit, offset, query, toast]);
+  175 |
+> 176 |   useEffect(() => { void loadMasters(); }, [loadMasters]);
+      |                          ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  177 |   useEffect(() => { void loadRows(query, offset); }, [loadRows, query, offset]);
+  178 |
+  179 |   const update = <K extends keyof CreateReceipt>(key: K, value: CreateReceipt[K]) =>                  react-hooks/set-state-in-effect
+  177:26  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\DakRegister.tsx:177:26
+  175 |
+  176 |   useEffect(() => { void loadMasters(); }, [loadMasters]);
+> 177 |   useEffect(() => { void loadRows(query, offset); }, [loadRows, query, offset]);
+      |                          ^^^^^^^^ Avoid calling setState() directly within an effect
+  178 |
+  179 |   const update = <K extends keyof CreateReceipt>(key: K, value: CreateReceipt[K]) =>
+  180 |     setForm(current => ({ ...current, [key]: value }));  react-hooks/set-state-in-effect
+  204:20  error    'err' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-unused-vars
+  420:76  error    Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  443:64  error    Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\pages\Dispatch.tsx
+  67:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Dispatch.tsx:67:26
+  65 |   }, [query, toast]);
+  66 |
+> 67 |   useEffect(() => { void loadLookups(); }, [loadLookups]);
+     |                          ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  68 |   useEffect(() => { void loadRows(query); }, [loadRows, query]);
+  69 |
+  70 |   const selectedDraft: ApprovedDraft | undefined = lookups.approved_drafts.find(d => d.id === selectedDraftId);  react-hooks/set-state-in-effect
+  68:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Dispatch.tsx:68:26
+  66 |
+  67 |   useEffect(() => { void loadLookups(); }, [loadLookups]);
+> 68 |   useEffect(() => { void loadRows(query); }, [loadRows, query]);
+     |                          ^^^^^^^^ Avoid calling setState() directly within an effect
+  69 |
+  70 |   const selectedDraft: ApprovedDraft | undefined = lookups.approved_drafts.find(d => d.id === selectedDraftId);
+  71 |                           react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\Documents.tsx
+   34:44  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+   35:48  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+   36:54  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+   47:7   error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Documents.tsx:47:7
+  45 |       loadCategories(sectionId);
+  46 |     } else {
+> 47 |       setCategories([]);
+     |       ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  48 |       setCategoryId("");
+  49 |       setSubcategories([]);
+  50 |       setSubcategoryId("");  react-hooks/set-state-in-effect
+   58:7   error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Documents.tsx:58:7
+  56 |       loadSubcategories(categoryId);
+  57 |     } else {
+> 58 |       setSubcategories([]);
+     |       ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  59 |       setSubcategoryId("");
+  60 |     }
+  61 |   }, [categoryId]);                   react-hooks/set-state-in-effect
+  156:19  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+  305:40  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+  307:36  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+  308:36  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+  309:36  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+  313:34  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\pages\Drafts.tsx
+   22:16  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   60:44  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   61:48  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   62:54  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   63:48  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   64:64  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   65:46  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   66:56  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+   77:12  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Drafts.tsx:77:12
+  75 |   useEffect(() => {
+  76 |     if (sectionId) loadCategories(sectionId);
+> 77 |     else { setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId(""); }
+     |            ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  78 |   }, [sectionId]);
+  79 |
+  80 |   useEffect(() => {  react-hooks/set-state-in-effect
+   82:12  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\Drafts.tsx:82:12
+  80 |   useEffect(() => {
+  81 |     if (categoryId) loadSubcategories(categoryId);
+> 82 |     else { setSubcategories([]); setSubcategoryId(""); }
+     |            ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  83 |   }, [categoryId]);
+  84 |
+  85 |   async function loadDrafts() {                   react-hooks/set-state-in-effect
+  108:51  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+  206:19  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+  616:48  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\pages\FileNotes.tsx
+  63:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\FileNotes.tsx:63:26
+  61 |   }, []);
+  62 |
+> 63 |   useEffect(() => { void loadNotes(); }, [loadNotes]);
+     |                          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  64 |   useEffect(() => { void loadTypes(); }, [loadTypes]);
+  65 |
+  66 |   async function submitAdd(event: FormEvent<HTMLFormElement>) {                    react-hooks/set-state-in-effect
+  64:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\FileNotes.tsx:64:26
+  62 |
+  63 |   useEffect(() => { void loadNotes(); }, [loadNotes]);
+> 64 |   useEffect(() => { void loadTypes(); }, [loadTypes]);
+     |                          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  65 |
+  66 |   async function submitAdd(event: FormEvent<HTMLFormElement>) {
+  67 |     event.preventDefault();  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\MasterData.tsx
+   16:27  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-explicit-any
+  137:10  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\MasterData.tsx:137:10
+  135 |
+  136 |   useEffect(() => {
+> 137 |     void loadData();
+      |          ^^^^^^^^ Avoid calling setState() directly within an effect
+  138 |   }, [loadData]);
+  139 |
+  140 |   // Load sections for subcategory form  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\OfficeFiles.tsx
+  102:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\OfficeFiles.tsx:102:26
+  100 |   }, [limit, offset, query, statusFilter, toast]);
+  101 |
+> 102 |   useEffect(() => { void loadMasters(); }, [loadMasters]);
+      |                          ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  103 |   useEffect(() => { void loadRows(query, offset, statusFilter); }, [loadRows, query, offset, statusFilter]);
+  104 |
+  105 |   // Category list follows the selected Section                                                                      react-hooks/set-state-in-effect
+  103:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\OfficeFiles.tsx:103:26
+  101 |
+  102 |   useEffect(() => { void loadMasters(); }, [loadMasters]);
+> 103 |   useEffect(() => { void loadRows(query, offset, statusFilter); }, [loadRows, query, offset, statusFilter]);
+      |                          ^^^^^^^^ Avoid calling setState() directly within an effect
+  104 |
+  105 |   // Category list follows the selected Section
+  106 |   useEffect(() => {                                                                                                        react-hooks/set-state-in-effect
+  107:29  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\OfficeFiles.tsx:107:29
+  105 |   // Category list follows the selected Section
+  106 |   useEffect(() => {
+> 107 |     if (!form.section_id) { setCategories([]); return; }
+      |                             ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  108 |     let active = true;
+  109 |     listFileMaster("subject-categories", { section_id: form.section_id })
+  110 |       .then(r => { if (active) setCategories(r.items ?? []); })                                              react-hooks/set-state-in-effect
+  117:38  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\OfficeFiles.tsx:117:38
+  115 |   // Subcategory list follows the selected Category
+  116 |   useEffect(() => {
+> 117 |     if (!form.subject_category_id) { setSubcategories([]); return; }
+      |                                      ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  118 |     let active = true;
+  119 |     listFileMaster("subject-subcategories", { category_id: form.subject_category_id })
+  120 |       .then(r => { if (active) setSubcategories(r.items ?? []); })  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\SearchOCR.tsx
+   34:44  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+   35:48  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+   36:54  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+   38:42  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+   57:5   error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\SearchOCR.tsx:57:5
+  55 |   useEffect(() => {
+  56 |     let active = true;
+> 57 |     setCategoryId('');
+     |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  58 |     setSubcategoryId('');
+  59 |     setCategories([]);
+  60 |     setSubcategories([]);                 react-hooks/set-state-in-effect
+   71:5   error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\SearchOCR.tsx:71:5
+  69 |   useEffect(() => {
+  70 |     let active = true;
+> 71 |     setSubcategoryId('');
+     |     ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  72 |     setSubcategories([]);
+  73 |     if (categoryId) {
+  74 |       listSubcategories(categoryId)  react-hooks/set-state-in-effect
+   85:18  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+  113:36  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+  127:35  error  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\pages\TaskWorkbench.tsx
+  24:26  error    Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\TaskWorkbench.tsx:24:26
+  22 |   };
+  23 |
+> 24 |   useEffect(() => { void loadTasks(); }, []);
+     |                          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  25 |
+  26 |   return (
+  27 |     <div className="dak-panel">  react-hooks/set-state-in-effect
+  24:42  warning  React Hook useEffect has a missing dependency: 'loadTasks'. Either include it or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    react-hooks/exhaustive-deps
+
+E:\SmartDMS\frontend\src\pages\WorkTasks.tsx
+  227:10  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\WorkTasks.tsx:227:10
+  225 |
+  226 |   useEffect(() => {
+> 227 |     void loadUsers();
+      |          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  228 |     void loadTasks();
+  229 |   }, [loadUsers, loadTasks]);
+  230 |  react-hooks/set-state-in-effect
+
+E:\SmartDMS\frontend\src\pages\admin\DocumentCategoriesManager.tsx
+  27:14  error  'e' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/no-unused-vars
+  32:26  error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\admin\DocumentCategoriesManager.tsx:32:26
+  30 |   }, [token, toast]);
+  31 |
+> 32 |   useEffect(() => { void loadData(); }, [loadData]);
+     |                          ^^^^^^^^ Avoid calling setState() directly within an effect
+  33 |
+  34 |   useEffect(() => {
+  35 |     if (!selectedCatId) {             react-hooks/set-state-in-effect
+  36:7   error  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+E:\SmartDMS\frontend\src\pages\admin\DocumentCategoriesManager.tsx:36:7
+  34 |   useEffect(() => {
+  35 |     if (!selectedCatId) { 
+> 36 |       setSubcategories([]); 
+     |       ^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  37 |       return; 
+  38 |     }
+  39 |     listDocSubcategories(token, selectedCatId)  react-hooks/set-state-in-effect
+  54:14  error  'err' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-unused-vars
+  72:14  error  'err' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-unused-vars
+
+E:\SmartDMS\frontend\src\services\dak\receiptsApi.ts
+  157:104  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+E:\SmartDMS\frontend\src\services\smartdmsApi.ts
+  22:9  error  The value assigned to 'detail' is not used in subsequent statements  no-useless-assignment
+
+Γ£û 74 problems (72 errors, 2 warnings)
+

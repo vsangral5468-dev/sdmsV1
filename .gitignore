@@ -1,0 +1,105 @@
+﻿# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# OpenSearch - exclude entire local folder and its data
+/OpenSearch/
+/opensearch/
+/opensearch-data/
+/.opensearch/
+
+# Uploaded documents and runtime data
+backend/uploads/
+uploads/
+storage/
+data/
+logs/
+*.log
+
+# Database backups
+*.dump
+*.backup
+*.bak
+*.sql.gz
+
+# Temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# SmartDMS local data and secrets
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+
+# OpenSearch installation and data
+OpenSearch/
+opensearch/
+opensearch-*/
+opensearch-*.zip
+opensearch-data/
+.opensearch/
+
+# Large generated dumps and database backups
+full_code_dump.md
+smartdms_source_dump.txt
+*.dump
+*.backup
+*.sql.gz
+
+# Runtime files and user uploads
+uploads/
+storage/
+logs/
+*.log
+
+/Notes/
+/tools/
+/vault/
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+
+# Local document storage
+vault/
+
+# OpenSearch local installation and data
+opensearch-2.15.0/
+
+# Python generated files
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend dependencies and builds
+node_modules/
+dist/
+build/
+

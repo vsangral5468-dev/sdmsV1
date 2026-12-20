@@ -1,0 +1,10 @@
+SMARTDMS TEST DOCUMENT
+
+Reference Number: SDMS-2026-001
+Date: 08 December 2026
+Subject: Digital Records Management
+Issuing Office: Administration Department
+Recipient: Records Officer
+
+This is a test document for SmartDMS text extraction,
+metadata candidate detection, indexing, and search.

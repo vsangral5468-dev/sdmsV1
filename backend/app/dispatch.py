@@ -1,0 +1,387 @@
+"""Dispatch API for the existing SmartDMS schema.
+
+Gate: only an APPROVED draft's CURRENT version can be dispatched, and only with
+an existing issued asset (the signed/scanned final document uploaded via
+Documents). issued_asset_id is NOT NULL in the real schema, so this is enforced,
+never fabricated.
+
+Dispatch numbers are configuration-driven (DISPATCH_NUMBER_PREFIX). Every
+dispatch is transactional, prevents duplicate issue of the same version, and is
+audited to workflow_events. Guarded to smartdms_rebuild.
+"""
+
+import json
+import os
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth import get_db
+from app.current_user import get_current_user
+
+router = APIRouter(prefix="/api/dispatch", tags=["Dispatch"])
+
+EXPECTED_DATABASE = "smartdms_rebuild"
+
+
+class DispatchRecipient(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    recipient_name_snapshot: str = Field(min_length=1, max_length=250)
+    recipient_address_snapshot: str | None = None
+    delivery_mode: str = Field(min_length=1, max_length=100)
+    tracking_number: str | None = Field(default=None, max_length=100)
+
+
+class DispatchCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    draft_id: str
+    draft_version_id: str
+    issued_asset_id: str
+    dispatch_mode: str = Field(min_length=1, max_length=100)
+    delivery_mode_id: str | None = None
+    delivery_reference: str | None = Field(default=None, max_length=150)
+    delivery_remarks: str | None = None
+    recipients: list[DispatchRecipient] = Field(default_factory=list)
+
+
+def _guard_database(db: Session) -> None:
+    name = db.execute(text("SELECT current_database()")).scalar_one()
+    if name != EXPECTED_DATABASE:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Safety guard: expected {EXPECTED_DATABASE}; configured database is {name}. No dispatch performed.",
+        )
+
+
+def _require_permission(db: Session, user: Any, permission: str) -> None:
+    granted = set(
+        db.execute(
+            text("""
+        SELECT DISTINCT p.permission_code
+        FROM public.user_roles ur
+        JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+        JOIN public.role_permissions rp ON rp.role_id=r.id
+        JOIN public.app_permissions p ON p.id=rp.permission_id AND p.is_active=true
+        WHERE ur.user_id=:uid
+    """),
+            {"uid": user.id},
+        )
+        .scalars()
+        .all()
+    )
+    if permission not in granted:
+        raise HTTPException(status_code=403, detail=f"Missing permission: {permission}")
+
+
+def _audit(
+    db: Session, dispatch_id: str, event_type: str, user_id: str, after: dict
+) -> None:
+    payload = dict(after)
+    payload["_actor_user_id"] = user_id
+    db.execute(
+        text("""
+        INSERT INTO public.workflow_events
+        (target_type, target_id, event_type, event_at, after_data)
+        VALUES ('dispatch', :tid, :event, :at, CAST(:after AS jsonb))
+    """),
+        {
+            "tid": dispatch_id,
+            "event": event_type,
+            "at": datetime.now(UTC),
+            "after": json.dumps(payload, default=str),
+        },
+    )
+
+
+@router.get("/lookups")
+def dispatch_lookups(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.read")
+
+    drafts = (
+        db.execute(
+            text("""
+        SELECT d.id::text AS id, d.draft_number, d.draft_title, d.draft_status,
+               d.current_version_id::text AS current_version_id
+        FROM public.drafts d
+        WHERE d.draft_status = 'APPROVED'
+        ORDER BY d.updated_at DESC
+        LIMIT 200
+    """)
+        )
+        .mappings()
+        .all()
+    )
+
+    modes = (
+        db.execute(
+            text("""
+        SELECT id::text AS id, mode_name
+        FROM public.dispatch_modes WHERE is_active = true ORDER BY mode_name
+    """)
+        )
+        .mappings()
+        .all()
+    )
+
+    assets = (
+        db.execute(
+            text("""
+        SELECT id::text AS id, registry_number, title
+        FROM public.document_assets
+        ORDER BY id::text DESC
+        LIMIT 200
+    """)
+        )
+        .mappings()
+        .all()
+    )
+
+    return {
+        "approved_drafts": [dict(r) for r in drafts],
+        "dispatch_modes": [dict(r) for r in modes],
+        "assets": [dict(r) for r in assets],
+    }
+
+
+@router.get("")
+def list_dispatches(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    q: str | None = None,
+    limit: int = Query(100, ge=1, le=500),
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.read")
+    rows = (
+        db.execute(
+            text("""
+        SELECT dp.id, dp.dispatch_number, dp.dispatch_mode, dp.dispatch_status,
+               dp.dispatched_at, dp.delivery_reference, dp.delivery_status,
+               d.draft_number, d.draft_title,
+               (SELECT COUNT(*) FROM public.dispatch_recipients dr WHERE dr.dispatch_id = dp.id) AS recipient_count
+        FROM public.dispatches dp
+        LEFT JOIN public.drafts d ON d.id::text = dp.draft_id
+        WHERE (CAST(:q AS text) IS NULL OR CAST(:q AS text) = ''
+               OR dp.dispatch_number ILIKE :pattern OR d.draft_number ILIKE :pattern)
+        ORDER BY dp.dispatched_at DESC
+        LIMIT :limit
+    """),
+            {"q": q, "pattern": f"%{q}%" if q else None, "limit": limit},
+        )
+        .mappings()
+        .all()
+    )
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
+
+
+@router.get("/{dispatch_id}")
+def get_dispatch(
+    dispatch_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.read")
+    row = (
+        db.execute(
+            text("SELECT * FROM public.dispatches WHERE id::text=:id"),
+            {"id": dispatch_id},
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Dispatch not found")
+    recipients = (
+        db.execute(
+            text("""
+        SELECT id, recipient_name_snapshot, recipient_address_snapshot, delivery_mode,
+               tracking_number, delivery_status, delivered_at
+        FROM public.dispatch_recipients WHERE dispatch_id::text=:did
+        ORDER BY recipient_name_snapshot
+    """),
+            {"did": dispatch_id},
+        )
+        .mappings()
+        .all()
+    )
+    return {"dispatch": dict(row), "recipients": [dict(r) for r in recipients]}
+
+
+@router.post("", status_code=201)
+def create_dispatch(
+    payload: DispatchCreate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.create")
+
+    prefix = os.getenv("DISPATCH_NUMBER_PREFIX", "").strip()
+    if not prefix:
+        raise HTTPException(
+            status_code=503,
+            detail="Dispatch numbering is not configured. Set DISPATCH_NUMBER_PREFIX after the office approves the format.",
+        )
+
+    draft = (
+        db.execute(
+            text("SELECT * FROM public.drafts WHERE id::text=:id"),
+            {"id": payload.draft_id},
+        )
+        .mappings()
+        .first()
+    )
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found")
+    if draft["draft_status"] != "APPROVED":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Only an APPROVED draft can be dispatched. This draft is {draft['draft_status']}. Complete the approval route first.",
+        )
+    if str(draft["current_version_id"]) != payload.draft_version_id:
+        raise HTTPException(
+            status_code=409,
+            detail="The selected version is not the draft's current approved version.",
+        )
+
+    version = db.execute(
+        text(
+            "SELECT id FROM public.draft_versions WHERE id::text=:vid AND draft_id::text=:did"
+        ),
+        {"vid": payload.draft_version_id, "did": payload.draft_id},
+    ).scalar()
+    if not version:
+        raise HTTPException(
+            status_code=422,
+            detail="That version does not belong to the selected draft.",
+        )
+
+    asset = db.execute(
+        text("SELECT id FROM public.document_assets WHERE id::text=:aid"),
+        {"aid": payload.issued_asset_id},
+    ).scalar()
+    if not asset:
+        raise HTTPException(
+            status_code=422,
+            detail="Issued asset not found. Upload the signed/scanned final document in Documents first, then select it here.",
+        )
+
+    mode = db.execute(
+        text(
+            "SELECT mode_name FROM public.dispatch_modes WHERE mode_name=:m AND is_active=true"
+        ),
+        {"m": payload.dispatch_mode},
+    ).scalar()
+    if not mode:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown dispatch mode. Add it under Master Data â†’ Dispatch Modes first.",
+        )
+
+    now = datetime.now(UTC)
+    try:
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": f"smartdms-dispatch:{prefix}:{now.year}"},
+        )
+
+        already = db.execute(
+            text(
+                "SELECT 1 FROM public.dispatches WHERE draft_id::text=:did AND draft_version_id::text=:vid LIMIT 1"
+            ),
+            {"did": payload.draft_id, "vid": payload.draft_version_id},
+        ).scalar()
+        if already:
+            raise HTTPException(
+                status_code=409,
+                detail="This draft version has already been dispatched. No duplicate dispatch was created.",
+            )
+
+        last = db.execute(
+            text("""
+            SELECT MAX(NULLIF(regexp_replace(dispatch_number, '^.*/([0-9]+)$', '\\1'), dispatch_number)::bigint)
+            FROM public.dispatches WHERE dispatch_number LIKE :pattern
+        """),
+            {"pattern": f"{prefix}/{now.year}/%"},
+        ).scalar()
+        number = f"{prefix}/{now.year}/{int(last or 0) + 1:06d}"
+
+        row = (
+            db.execute(
+                text("""
+            INSERT INTO public.dispatches
+            (dispatch_number, draft_id, draft_version_id, issued_asset_id, dispatch_mode,
+             dispatched_by_user_id, dispatched_at, delivery_mode_id, dispatch_status,
+             delivery_reference, delivery_status, delivery_remarks, created_at)
+            VALUES (:number, :did, :vid, :asset, :mode,
+                    :uid, :at, :dmid, 'DISPATCHED',
+                    :ref, 'PENDING', :remarks, :at)
+            RETURNING id, dispatch_number, dispatch_mode, dispatch_status, dispatched_at
+        """),
+                {
+                    "number": number,
+                    "did": payload.draft_id,
+                    "vid": payload.draft_version_id,
+                    "asset": payload.issued_asset_id,
+                    "mode": payload.dispatch_mode,
+                    "uid": str(user.id),
+                    "at": now,
+                    "dmid": payload.delivery_mode_id,
+                    "ref": payload.delivery_reference,
+                    "remarks": payload.delivery_remarks,
+                },
+            )
+            .mappings()
+            .one()
+        )
+        dispatch_id = str(row["id"])
+
+        for r in payload.recipients:
+            db.execute(
+                text("""
+                INSERT INTO public.dispatch_recipients
+                (dispatch_id, recipient_name_snapshot, recipient_address_snapshot,
+                 delivery_mode, tracking_number, delivery_status)
+                VALUES (:did, :name, :addr, :mode, :tracking, 'PENDING')
+            """),
+                {
+                    "did": dispatch_id,
+                    "name": r.recipient_name_snapshot,
+                    "addr": r.recipient_address_snapshot,
+                    "mode": r.delivery_mode,
+                    "tracking": r.tracking_number,
+                },
+            )
+
+        db.execute(
+            text("UPDATE public.drafts SET draft_status='ISSUED' WHERE id::text=:did"),
+            {"did": payload.draft_id},
+        )
+        _audit(db, dispatch_id, "DRAFT_DISPATCHED", str(user.id), dict(row))
+        db.commit()
+        return {**dict(row), "recipient_count": len(payload.recipients)}
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Dispatch rejected: a duplicate or invalid reference exists.",
+        )
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Dispatch could not be saved. No partial dispatch was committed.",
+        )

@@ -1,0 +1,871 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.auth import get_db
+from app.current_user import get_current_user
+from app.permissions import require_permissions
+
+router = APIRouter(prefix="/api/tasks", tags=["Work Tasks"])
+
+Priority = Literal["LOW", "NORMAL", "HIGH", "URGENT"]
+TaskStatus = Literal[
+    "ASSIGNED", "ACKNOWLEDGED", "IN_PROGRESS", "BLOCKED",
+    "SUBMITTED", "RETURNED", "APPROVED", "CLOSED"
+]
+NoteType = Literal["PROGRESS", "QUESTION", "BLOCKER", "RESPONSE", "REVIEW"]
+
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    instructions: str = Field(min_length=1, max_length=10000)
+    assigned_to_user_id: UUID
+    receipt_id: str | None = Field(default=None, max_length=100)
+    priority: Priority = "NORMAL"
+    due_at: datetime | None = None
+
+
+class NoteCreate(BaseModel):
+    note_text: str = Field(min_length=1, max_length=10000)
+    note_type: NoteType = "PROGRESS"
+
+
+class StatusChange(BaseModel):
+    action: Literal["acknowledge", "start", "block", "submit", "resubmit", "return", "approve", "close"]
+    reason: str | None = Field(default=None, max_length=4000)
+
+
+def _permission_codes(db: Session, user_id: UUID) -> set[str]:
+    """Fetch permissions based on the simple 'role' column in the users table."""
+    # 1. Get the user's role directly from the users table
+    user_role = db.execute(text("""
+        SELECT role FROM public.users WHERE id = :user_id AND is_active = TRUE
+    """), {"user_id": user_id}).scalar_one_or_none()
+
+    if not user_role:
+        return set()
+
+    # 2. Define permissions based on the role (Admin gets all, Employee gets restricted)
+    if user_role.lower() == 'admin':
+        return {
+            "tasks.read_all", "tasks.assign", "tasks.review", "tasks.close",
+            "tasks.read_own", "tasks.update_own", "tasks.notes.create",
+            "dak.read", "dak.mark"
+        }
+    else:
+        # Regular users (Parveen)
+        return {
+            "tasks.read_own", "tasks.update_own", "tasks.notes.create",
+            "dak.read"
+        }
+
+
+def _task_or_404(db: Session, task_id: UUID):
+    row = db.execute(text("""
+        SELECT id, task_number, receipt_id, title, instructions, priority, status,
+               assigned_to_user_id, assigned_by_user_id, created_by_user_id, due_at,
+               submitted_at, reviewed_at, closed_at, created_at, updated_at, row_version
+        FROM public.work_tasks WHERE id = :task_id
+    """), {"task_id": task_id}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return dict(row)
+
+
+def _can_access(task: dict, user_id: UUID, permissions: set[str]) -> bool:
+    return (
+        "tasks.read_all" in permissions
+        or str(task["assigned_to_user_id"]) == str(user_id)
+        or str(task["assigned_by_user_id"]) == str(user_id)
+    )
+
+
+def _require_access(task: dict, user_id: UUID, permissions: set[str]) -> None:
+    if not _can_access(task, user_id, permissions):
+        raise HTTPException(status_code=403, detail="You cannot access this task")
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def assign_task(
+    payload: TaskCreate,
+    user=Depends(require_permissions("tasks.assign")),
+    db: Session = Depends(get_db),
+):
+    database_name = db.execute(text("SELECT current_database()")).scalar_one()
+    if database_name != "smartdms_rebuild":
+        raise HTTPException(status_code=503, detail="Task writes are enabled only for smartdms_rebuild")
+
+    assignee = db.execute(text("""
+        SELECT id FROM public.users WHERE id = :user_id AND is_active = TRUE
+    """), {"user_id": payload.assigned_to_user_id}).scalar_one_or_none()
+    if assignee is None:
+        raise HTTPException(status_code=422, detail="Assigned user does not exist or is inactive")
+
+    if payload.receipt_id is not None:
+        receipt_exists = db.execute(text("""
+            SELECT 1 FROM public.document_receipts WHERE id = :receipt_id
+        """), {"receipt_id": payload.receipt_id}).scalar_one_or_none()
+        if receipt_exists is None:
+            raise HTTPException(status_code=422, detail="Receipt does not exist")
+
+    due_at = payload.due_at
+    if due_at is not None and due_at.tzinfo is None:
+        raise HTTPException(status_code=422, detail="due_at must include a timezone offset")
+
+    try:
+        task_id = db.execute(text("""
+            INSERT INTO public.work_tasks
+                (receipt_id, title, instructions, priority, status,
+                 assigned_to_user_id, assigned_by_user_id, created_by_user_id,
+                 due_at, created_at, updated_at, row_version)
+            VALUES
+                (:receipt_id, :title, :instructions, :priority, 'ASSIGNED',
+                 :assigned_to, :assigned_by, :created_by,
+                 :due_at, now(), now(), 1)
+            RETURNING id
+        """), {
+            "receipt_id": payload.receipt_id,
+            "title": payload.title.strip(),
+            "instructions": payload.instructions.strip(),
+            "priority": payload.priority,
+            "assigned_to": payload.assigned_to_user_id,
+            "assigned_by": user.id,
+            "created_by": user.id,
+            "due_at": due_at,
+        }).scalar_one()
+
+        db.execute(text("""
+            INSERT INTO public.work_task_events
+                (task_id, actor_user_id, event_type, to_status, event_details, created_at)
+            VALUES (:task_id, :actor_id, 'TASK_ASSIGNED', 'ASSIGNED',
+                    CAST(:details AS jsonb), now())
+        """), {
+            "task_id": task_id,
+            "actor_id": user.id,
+            "details": (
+                '{"priority":"' + payload.priority + '","assignee":"' +
+                str(payload.assigned_to_user_id) + '"}'
+            ),
+        })
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return _task_or_404(db, task_id)
+
+
+@router.get("")
+def list_tasks(
+    assigned_to_me: bool = Query(default=False),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    permissions = _permission_codes(db, user.id)
+    if not ({"tasks.read_all", "tasks.read_own"} & permissions):
+        raise HTTPException(status_code=403, detail="Missing task read permission")
+
+    if assigned_to_me:
+        rows = db.execute(text("""
+            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+                   assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
+                   reviewed_at, closed_at, created_at, updated_at, row_version
+            FROM public.work_tasks
+            WHERE assigned_to_user_id = :user_id
+            ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at, created_at DESC
+        """), {"user_id": user.id}).mappings().all()
+    elif "tasks.read_all" in permissions:
+        rows = db.execute(text("""
+            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+                   assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
+                   reviewed_at, closed_at, created_at, updated_at, row_version
+            FROM public.work_tasks
+            ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at, created_at DESC
+        """)).mappings().all()
+    else:
+        rows = db.execute(text("""
+            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+                   assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
+                   reviewed_at, closed_at, created_at, updated_at, row_version
+            FROM public.work_tasks
+            WHERE assigned_to_user_id = :user_id OR assigned_by_user_id = :user_id
+            ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at, created_at DESC
+        """), {"user_id": user.id}).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
+@router.get("/{task_id}")
+def get_task(
+    task_id: UUID,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    task = _task_or_404(db, task_id)
+    permissions = _permission_codes(db, user.id)
+    _require_access(task, user.id, permissions)
+    notes = db.execute(text("""
+        SELECT n.id, n.author_user_id, u.username AS author_username,
+               n.note_text, n.note_type, n.created_at
+        FROM public.work_task_notes n
+        JOIN public.users u ON u.id = n.author_user_id
+        WHERE n.task_id = :task_id
+        ORDER BY n.created_at, n.id
+    """), {"task_id": task_id}).mappings().all()
+    events = db.execute(text("""
+        SELECT e.id, e.actor_user_id, u.username AS actor_username, e.event_type,
+               e.from_status, e.to_status, e.event_details, e.created_at
+        FROM public.work_task_events e
+        JOIN public.users u ON u.id = e.actor_user_id
+        WHERE e.task_id = :task_id
+        ORDER BY e.created_at, e.id
+    """), {"task_id": task_id}).mappings().all()
+    task["notes"] = [dict(row) for row in notes]
+    task["events"] = [dict(row) for row in events]
+    return task
+
+
+@router.post("/{task_id}/notes", status_code=status.HTTP_201_CREATED)
+def add_task_note(
+    task_id: UUID,
+    payload: NoteCreate,
+    user=Depends(require_permissions("tasks.notes.create")),
+    db: Session = Depends(get_db),
+):
+    task = _task_or_404(db, task_id)
+    permissions = _permission_codes(db, user.id)
+    _require_access(task, user.id, permissions)
+
+    if task["status"] in ("APPROVED", "CLOSED"):
+        raise HTTPException(status_code=409, detail="Notes cannot be added to an approved or closed task")
+
+    try:
+        note = db.execute(text("""
+            INSERT INTO public.work_task_notes
+                (task_id, author_user_id, note_text, note_type, created_at)
+            VALUES (:task_id, :author_id, :note_text, :note_type, now())
+            RETURNING id, task_id, author_user_id, note_text, note_type, created_at
+        """), {
+            "task_id": task_id,
+            "author_id": user.id,
+            "note_text": payload.note_text.strip(),
+            "note_type": payload.note_type,
+        }).mappings().one()
+        db.execute(text("""
+            INSERT INTO public.work_task_events
+                (task_id, actor_user_id, event_type, event_details, created_at)
+            VALUES (:task_id, :actor_id, 'NOTE_ADDED',
+                    CAST(:details AS jsonb), now())
+        """), {
+            "task_id": task_id,
+            "actor_id": user.id,
+            "details": '{"note_type":"' + payload.note_type + '"}',
+        })
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return dict(note)
+
+
+@router.post("/{task_id}/status")
+def change_task_status(
+    task_id: UUID,
+    payload: StatusChange,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    task = _task_or_404(db, task_id)
+    permissions = _permission_codes(db, user.id)
+    _require_access(task, user.id, permissions)
+
+    actor_id = str(user.id)
+    assignee_id = str(task["assigned_to_user_id"])
+    current = task["status"]
+    action = payload.action
+
+    # Enforce transitions and role separation on the server.
+    transitions = {
+        "acknowledge": ("ASSIGNED", "ACKNOWLEDGED", "tasks.update_own", True),
+        "start": ("ACKNOWLEDGED", "IN_PROGRESS", "tasks.update_own", True),
+        "block": ("IN_PROGRESS", "BLOCKED", "tasks.update_own", True),
+        "submit": ("IN_PROGRESS", "SUBMITTED", "tasks.update_own", True),
+        "resubmit": ("RETURNED", "IN_PROGRESS", "tasks.update_own", True),
+        "return": ("SUBMITTED", "RETURNED", "tasks.review", False),
+        "approve": ("SUBMITTED", "APPROVED", "tasks.review", False),
+        "close": ("APPROVED", "CLOSED", "tasks.close", False),
+    }
+    if action not in transitions:
+        raise HTTPException(status_code=422, detail="Unsupported action")
+    expected_from, next_status, required_permission, assignee_only = transitions[action]
+    if required_permission not in permissions:
+        raise HTTPException(status_code=403, detail="Missing permission for this action")
+    if current != expected_from:
+        raise HTTPException(status_code=409, detail=f"Cannot {action} a task in status {current}")
+    if assignee_only and actor_id != assignee_id:
+        raise HTTPException(status_code=403, detail="Only the assigned employee may perform this action")
+    if action in ("return", "approve") and actor_id == assignee_id:
+        raise HTTPException(status_code=403, detail="Self-review is not allowed")
+    if action == "return" and not (payload.reason and payload.reason.strip()):
+        raise HTTPException(status_code=422, detail="A reason is required when returning work")
+
+    now = datetime.now(timezone.utc)
+    submitted_at = now if action in ("submit",) else task["submitted_at"]
+    reviewed_at = now if action in ("return", "approve") else task["reviewed_at"]
+    closed_at = now if action == "close" else task["closed_at"]
+
+    try:
+        updated = db.execute(text("""
+            UPDATE public.work_tasks
+            SET status = :next_status,
+                submitted_at = :submitted_at,
+                reviewed_at = :reviewed_at,
+                closed_at = :closed_at,
+                updated_at = now(),
+                row_version = row_version + 1
+            WHERE id = :task_id AND status = :expected_status
+            RETURNING id, task_number, receipt_id, title, instructions, priority, status,
+                      assigned_to_user_id, assigned_by_user_id, created_by_user_id,
+                      due_at, submitted_at, reviewed_at, closed_at, created_at,
+                      updated_at, row_version
+        """), {
+            "next_status": next_status,
+            "submitted_at": submitted_at,
+            "reviewed_at": reviewed_at,
+            "closed_at": closed_at,
+            "task_id": task_id,
+            "expected_status": expected_from,
+        }).mappings().first()
+        if updated is None:
+            raise HTTPException(status_code=409, detail="Task changed concurrently; reload and retry")
+        db.execute(text("""
+            INSERT INTO public.work_task_events
+                (task_id, actor_user_id, event_type, from_status, to_status, event_details, created_at)
+            VALUES (:task_id, :actor_id, :event_type, :from_status, :to_status,
+                    CAST(:details AS jsonb), now())
+        """), {
+            "task_id": task_id,
+            "actor_id": user.id,
+            "event_type": action.upper(),
+            "from_status": current,
+            "to_status": next_status,
+            "details": __import__("json").dumps({"reason": payload.reason}) ,
+        })
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return dict(updated)
+@router.get("/my-tasks")
+@router.get("/my-tasks")
+def get_my_tasks(
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Fetch all active tasks assigned to the current user."""
+    rows = db.execute(text("""
+        SELECT 
+            t.id::text AS task_id, 
+            t.target_id AS receipt_id, 
+            r.diary_number, 
+            r.document_title AS subject,
+            t.task_status, 
+            t.assigned_at, 
+            t.due_at,
+            t.task_remarks AS instructions,
+            u.username AS assigned_by_username
+        FROM public.workflow_tasks t
+        LEFT JOIN public.document_receipts r ON r.id::text = t.target_id
+        LEFT JOIN public.users u ON u.id::text = t.assigned_by_user_id
+        WHERE t.assigned_to_user_id::text = :uid 
+          AND t.task_status = 'ASSIGNED'
+        ORDER BY t.assigned_at DESC
+    """), {"uid": str(user.id)}).mappings().all()
+    
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
+
+
+
+
+
+
+
+
+
+
+
+
+"""Dak marking / assignment API.
+
+Assigns an incoming receipt (dak) to one or more posts with instructions,
+priority and a due date. Each assignment creates a receipt_movements row
+(the transfer record) and a workflow_tasks row (the work assignment).
+
+Safety: guarded to smartdms_rebuild. Requires real posts, workflow actions and
+priority levels to exist - this module never invents them.
+"""
+import json
+from datetime import datetime, timezone
+from typing import Annotated, Any, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth import get_db
+from app.current_user import get_current_user
+
+router = APIRouter(prefix="/api/marking", tags=["Dak Marking"])
+
+EXPECTED_DATABASE = "smartdms_rebuild"
+
+
+class MarkAssignment(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    to_post_id: str
+    assigned_to_user_id: Optional[str] = None  # <-- ADD THIS LINE
+    action_id: str
+    priority_id: str
+    instructions: Optional[str] = None
+    due_at: Optional[datetime] = None
+
+
+class MarkReceiptRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    assignments: List[MarkAssignment] = Field(min_length=1)
+
+
+def _guard_database(db: Session) -> None:
+    name = db.execute(text("SELECT current_database()")).scalar_one()
+    if name != EXPECTED_DATABASE:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Safety guard: expected {EXPECTED_DATABASE}; configured database is {name}. No marking operation performed."
+        )
+
+
+def _require_permission(db: Session, user: Any, permission: str) -> None:
+    """Check if user has permission based on their role."""
+    user_role = db.execute(text("""
+        SELECT role FROM public.users WHERE id = :uid AND is_active = TRUE
+    """), {"uid": user.id}).scalar_one_or_none()
+
+    if not user_role:
+        raise HTTPException(status_code=403, detail="Invalid user role")
+
+    # Admin has all permissions
+    if user_role.lower() == 'admin':
+        return 
+
+    # Employee permissions
+    employee_perms = {"dak.read", "tasks.read_own", "tasks.update_own", "tasks.notes.create"}
+    if permission not in employee_perms:
+        raise HTTPException(status_code=403, detail=f"Missing permission: {permission}")
+
+
+def _audit(db: Session, receipt_id: str, event_type: str, user_id: str, after: dict) -> None:
+    db.execute(text("""
+        INSERT INTO public.receipt_audit_events
+        (receipt_id, event_type, actor_user_id, event_at, after_data)
+        VALUES (:rid, :event, :actor, :at, CAST(:after AS jsonb))
+    """), {
+        "rid": receipt_id, "event": event_type, "actor": user_id,
+        "at": datetime.now(timezone.utc), "after": json.dumps(after, default=str),
+    })
+
+
+@router.get("/lookups")
+def marking_lookups(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dak.read")
+    
+    posts = db.execute(text("""
+        SELECT id::text AS id, post_name, post_code
+        FROM public.organization_posts WHERE is_active=true ORDER BY post_name
+    """)).mappings().all()
+    
+    actions = db.execute(text("""
+        SELECT id::text AS id, action_name
+        FROM public.workflow_actions WHERE is_active=true ORDER BY action_name
+    """)).mappings().all()
+    
+    priorities = db.execute(text("""
+        SELECT id::text AS id, priority_name
+        FROM public.priority_levels WHERE is_active=true ORDER BY sort_order
+    """)).mappings().all()
+    
+    return {
+        "posts": [dict(r) for r in posts],
+        "actions": [dict(r) for r in actions],
+        "priorities": [dict(r) for r in priorities],
+    }
+
+
+@router.get("/receipts/{receipt_id}/movements")
+def list_movements(
+    receipt_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dak.read")
+    
+    rows = db.execute(text("""
+        SELECT m.id, m.to_post_id, m.action_id, m.priority_id,
+               m.assigned_at, m.due_at, m.instructions, m.movement_status,
+               m.received_by_user_id, m.received_at, m.completed_at,
+               p.post_name AS to_post_name,
+               wa.action_name, pl.priority_name
+        FROM public.receipt_movements m
+        LEFT JOIN public.organization_posts p ON p.id::text = m.to_post_id
+        LEFT JOIN public.workflow_actions wa ON wa.id::text = m.action_id
+        LEFT JOIN public.priority_levels pl ON pl.id::text = m.priority_id
+        WHERE m.receipt_id = :rid
+        ORDER BY m.created_at DESC
+    """), {"rid": receipt_id}).mappings().all()
+    
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
+
+
+@router.post("/receipts/{receipt_id}/mark", status_code=201)
+def mark_receipt(
+    receipt_id: str,
+    payload: MarkReceiptRequest,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dak.mark")
+
+    receipt = db.execute(text(
+        "SELECT id FROM public.document_receipts WHERE id=:id"
+    ), {"id": receipt_id}).mappings().first()
+    if not receipt:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+
+    now = datetime.now(timezone.utc)
+    created = []
+    
+    try:
+        for idx, a in enumerate(payload.assignments):
+            # Validate Post
+            post = db.execute(text(
+                "SELECT id FROM public.organization_posts WHERE id::text=:pid AND is_active=true"
+            ), {"pid": a.to_post_id}).scalar()
+            if not post:
+                raise HTTPException(status_code=422, detail=f"Assignment {idx + 1}: post not found or inactive. Create posts under the Organization module first.")
+
+            # Validate Action
+            action = db.execute(text(
+                "SELECT id FROM public.workflow_actions WHERE id::text=:aid AND is_active=true"
+            ), {"aid": a.action_id}).scalar()
+            if not action:
+                raise HTTPException(status_code=422, detail=f"Assignment {idx + 1}: workflow action not found. Add actions under Master Data → Workflow Actions.")
+
+            # Validate Priority
+            priority = db.execute(text(
+                "SELECT id FROM public.priority_levels WHERE id::text=:prid AND is_active=true"
+            ), {"prid": a.priority_id}).scalar()
+            if not priority:
+                raise HTTPException(status_code=422, detail=f"Assignment {idx + 1}: priority not found. Add priorities under Master Data → Priority Levels.")
+
+            # Create Movement
+            movement = db.execute(text("""
+                INSERT INTO public.receipt_movements
+                (receipt_id, to_post_id, sent_by_user_id, action_id, priority_id,
+                 assigned_at, due_at, instructions, movement_status, created_at)
+                VALUES (:rid, :topost, :sentby, :action, :priority,
+                        :assigned, :due, :instr, 'ASSIGNED', :created)
+                RETURNING id, to_post_id, action_id, priority_id, assigned_at,
+                          due_at, instructions, movement_status
+            """), {
+                "rid": receipt_id, "topost": a.to_post_id, "sentby": str(user.id),
+                "action": a.action_id, "priority": a.priority_id,
+                "assigned": now, "due": a.due_at, "instr": a.instructions, "created": now,
+            }).mappings().one()
+
+            # Create Workflow Task
+            db.execute(text("""
+                INSERT INTO public.workflow_tasks
+                (target_type, target_id, task_type, assigned_to_post_id, assigned_to_user_id, assigned_by_user_id,
+                 priority_id, task_status, assigned_at, due_at, task_remarks)
+                VALUES ('receipt', :tid, 'DAK_DISPOSAL', :topost, :touser, :byuser,
+                        :priority, 'ASSIGNED', :assigned, :due, :remarks)
+            """), {
+                "tid": receipt_id, "topost": post, "touser": a.assigned_to_user_id, 
+                "byuser": str(user.id),
+                "priority": a.priority_id, "assigned": now, "due": a.due_at,
+                "remarks": a.instructions,
+            })
+
+            created.append(dict(movement))
+
+        _audit(db, receipt_id, "DAK_MARKED", str(user.id), {"assignments": len(payload.assignments)})
+        db.commit()
+        return {"status": "marked", "movements": created, "count": len(created)}
+        
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="Marking rejected by a database constraint.")
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=f"Marking could not be saved: {e}")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+from datetime import datetime, timezone
+from uuid import UUID
+
+from sqlalchemy import inspect
+from sqlalchemy.sql.sqltypes import JSON, String, DateTime, Uuid
+
+from app.models import AuditEvent
+
+
+def record_audit(
+    db,
+    *,
+    actor,
+    action: str,
+    entity_type: str,
+    entity_id=None,
+    details: dict | None = None,
+) -> None:
+    """Add an audit event to the current transaction; caller commits."""
+    columns = {column.key: column for column in inspect(AuditEvent).columns}
+    actor_id = getattr(actor, "id", None)
+    now = datetime.now(timezone.utc)
+
+    candidates = {
+        "user_id": actor_id,
+        "actor_id": actor_id,
+        "performed_by": actor_id,
+        "action": action,
+        "event_type": action,
+        "entity_type": entity_type,
+        "resource_type": entity_type,
+        "entity_id": entity_id,
+        "resource_id": entity_id,
+        "details": details or {},
+        "metadata_json": details or {},
+        "created_at": now,
+        "occurred_at": now,
+    }
+
+    values = {}
+    for name, value in candidates.items():
+        if name not in columns or value is None:
+            continue
+
+        column_type = columns[name].type
+
+        if isinstance(column_type, JSON):
+            if name in {"details", "metadata_json"}:
+                value = details or {}
+        elif isinstance(column_type, Uuid):
+            if name in {"entity_id", "resource_id"} and value is not None:
+                try:
+                    value = value if isinstance(value, UUID) else UUID(str(value))
+                except (ValueError, TypeError):
+                    raise RuntimeError(
+                        f"Audit field {name} requires a UUID value."
+                    )
+        elif isinstance(column_type, String):
+            if name in {"entity_id", "resource_id"} and value is not None:
+                value = str(value)
+            elif name in {"details", "metadata_json"}:
+                import json
+                value = json.dumps(value, sort_keys=True, default=str)
+
+        values[name] = value
+
+    if not any(key in values for key in ("action", "event_type")):
+        raise RuntimeError("AuditEvent has no recognized action field.")
+
+    missing = [
+        name for name, column in columns.items()
+        if name not in values
+        and not column.nullable
+        and column.default is None
+        and column.server_default is None
+        and not column.primary_key
+        and not column.autoincrement
+    ]
+
+    if missing:
+        raise RuntimeError(
+            "AuditEvent requires explicit field mapping for: "
+            + ", ".join(missing)
+        )
+
+    db.add(AuditEvent(**values))
+
+
+
+
+
+
+from collections.abc import Callable
+
+from fastapi import Depends, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.auth import get_db
+from app.current_user import get_current_user
+
+
+def require_permissions(*permission_codes: str) -> Callable:
+    required = {code.strip() for code in permission_codes if code.strip()}
+    if not required:
+        raise ValueError("At least one permission code must be specified.")
+
+    def permission_checker(
+        user=Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
+        rows = db.execute(
+            text("""
+                SELECT DISTINCT p.permission_code
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                JOIN public.role_permissions rp ON rp.role_id = r.id
+                JOIN public.app_permissions p
+                  ON p.id = rp.permission_id AND p.is_active = TRUE
+                WHERE ur.user_id = :user_id
+            """),
+            {"user_id": user.id},
+        ).scalars().all()
+        granted = set(rows)
+        if not required.issubset(granted):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have the required permission.",
+            )
+        return user
+
+    return permission_checker
+
+
+def require_roles(*allowed_roles: str) -> Callable:
+    allowed = {role.strip() for role in allowed_roles if role.strip()}
+    if not allowed:
+        raise ValueError("At least one allowed role must be specified.")
+
+    def role_checker(
+        user=Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
+        # Production authenticated users must have a database identity and
+        # are authorized only from the normalized user_roles/app_roles tables.
+        # Lightweight unit-test principals may intentionally omit id; support
+        # their legacy role field without weakening real authenticated requests.
+        user_id = getattr(user, "id", None)
+        if user_id is None:
+            legacy_role = str(getattr(user, "role", "")).strip()
+            if legacy_role in allowed:
+                return user
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to perform this action.",
+            )
+
+        roles = set(
+            db.execute(
+                text("""
+                    SELECT r.role_code
+                    FROM public.user_roles ur
+                    JOIN public.app_roles r ON r.id = ur.role_id
+                    WHERE ur.user_id = :user_id AND r.is_active = TRUE
+                """),
+                {"user_id": user_id},
+            ).scalars().all()
+        )
+        if not roles.intersection(allowed):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to perform this action.",
+            )
+        return user
+
+    return role_checker
+
+
+require_admin = require_roles("SYSTEM_ADMIN")
+
+
+# Compatibility aliases for older routes while they are migrated to explicit
+# permission codes. New workflow endpoints should use require_permissions().
+require_department_user = require_roles("SYSTEM_ADMIN", "DEALING_ASSISTANT")
+require_document_reader = require_permissions("dak.read")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

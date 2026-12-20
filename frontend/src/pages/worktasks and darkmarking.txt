@@ -1,0 +1,697 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { ToastFn, UserInfo } from '../types';
+import { API_BASE_URL } from '../services/smartdmsApi';
+import { Badge } from '../components/Badge';
+
+type StaffUser = {
+  id: string;
+  username: string;
+  display_name?: string | null;
+  email?: string | null;
+  is_active?: boolean;
+  roles?: string[];
+};
+
+type WorkTask = {
+  id: string;
+  task_number?: number | string;
+  title: string;
+  instructions?: string | null;
+  priority?: string;
+  status?: string;
+  assigned_to_user_id?: string;
+  assigned_by_user_id?: string;
+  created_by_user_id?: string;
+  receipt_id?: string | null;
+  due_at?: string | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  closed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  row_version?: number;
+};
+
+type TaskNote = {
+  id: string;
+  author_user_id: string;
+  author_username?: string;
+  note_text: string;
+  note_type: 'PROGRESS' | 'QUESTION' | 'BLOCKER' | 'RESPONSE' | 'REVIEW' | string;
+  created_at?: string;
+};
+
+type TaskEvent = {
+  id: string;
+  actor_user_id: string;
+  actor_username?: string;
+  event_type: string;
+  from_status?: string | null;
+  to_status?: string | null;
+  event_details?: unknown;
+  created_at?: string;
+};
+
+type TaskDetail = WorkTask & { notes?: TaskNote[]; events?: TaskEvent[] };
+
+async function apiRequest<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  if (options.body && !headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  const text = await response.text();
+  let body: unknown = null;
+  if (text) {
+    try { body = JSON.parse(text); } catch { body = text; }
+  }
+  if (!response.ok) {
+    const detail = typeof body === 'object' && body !== null && 'detail' in body
+      ? String((body as { detail: unknown }).detail)
+      : typeof body === 'string' ? body : JSON.stringify(body);
+    throw new Error(`API ${response.status}${detail ? `: ${detail}` : ''}`);
+  }
+  return body as T;
+}
+
+function unwrapList<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result && typeof result === 'object') {
+    const value = result as { items?: unknown; results?: unknown; tasks?: unknown };
+    if (Array.isArray(value.items)) return value.items as T[];
+    if (Array.isArray(value.results)) return value.results as T[];
+    if (Array.isArray(value.tasks)) return value.tasks as T[];
+  }
+  return [];
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function statusTone(value?: string) {
+  const status = (value ?? '').toUpperCase();
+  if (['APPROVED', 'CLOSED'].includes(status)) return 'green';
+  if (['BLOCKED', 'RETURNED'].includes(status)) return 'red';
+  if (['SUBMITTED', 'IN_PROGRESS', 'ACKNOWLEDGED'].includes(status)) return 'blue';
+  if (status === 'ASSIGNED') return 'violet';
+  return 'gray';
+}
+
+function priorityTone(value?: string) {
+  const priority = (value ?? '').toUpperCase();
+  if (priority === 'URGENT') return 'red';
+  if (priority === 'HIGH') return 'amber';
+  if (priority === 'LOW') return 'gray';
+  return 'blue';
+}
+
+export function WorkTasks({ token, user, toast }: { token: string; user: UserInfo; toast: ToastFn }) {
+  const [users, setUsers] = useState<StaffUser[]>([]);
+  const [tasks, setTasks] = useState<WorkTask[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [usersError, setUsersError] = useState('');
+  const [tasksError, setTasksError] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [selectedTask, setSelectedTask] = useState<WorkTask | null>(null);
+  const [taskDetail, setTaskDetail] = useState<TaskDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [noteType, setNoteType] = useState<TaskNote['note_type']>('PROGRESS');
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [title, setTitle] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [assignee, setAssignee] = useState('');
+  const [receiptId, setReceiptId] = useState('');
+  const [priority, setPriority] = useState('NORMAL');
+  const [dueAt, setDueAt] = useState('');
+
+  const loadUsers = useCallback(async () => {
+    setLoadingUsers(true);
+    setUsersError('');
+    try {
+      const result = await apiRequest<unknown>('/api/admin/users/active-users', token);
+      const activeUsers = unwrapList<StaffUser>(result).filter(item => item.is_active !== false);
+      setUsers(activeUsers);
+      setAssignee(current => activeUsers.some(item => item.id === current) ? current : '');
+    } catch (error) {
+      setUsersError(error instanceof Error ? error.message : 'Unable to load users.');
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, [token]);
+
+  const loadTasks = useCallback(async (quiet = false) => {
+    if (quiet) setRefreshing(true);
+    else setLoadingTasks(true);
+    setTasksError('');
+    try {
+      const result = await apiRequest<unknown>('/api/tasks', token);
+      setTasks(unwrapList<WorkTask>(result));
+    } catch (error) {
+      setTasksError(error instanceof Error ? error.message : 'Unable to load tasks.');
+      setTasks([]);
+    } finally {
+      setLoadingTasks(false);
+      setRefreshing(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadUsers();
+    void loadTasks();
+  }, [loadUsers, loadTasks]);
+
+  const filteredTasks = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return tasks.filter(task => {
+      const matchesSearch = !query || [
+        task.title, task.instructions, task.task_number, task.id, task.receipt_id,
+        task.status, task.priority, task.assigned_to_user_id,
+      ].some(value => String(value ?? '').toLowerCase().includes(query));
+      const matchesStatus = statusFilter === 'ALL' || (task.status ?? '').toUpperCase() === statusFilter;
+      const matchesPriority = priorityFilter === 'ALL' || (task.priority ?? '').toUpperCase() === priorityFilter;
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [tasks, search, statusFilter, priorityFilter]);
+
+  const activeCount = tasks.filter(task => !['CLOSED', 'APPROVED'].includes((task.status ?? '').toUpperCase())).length;
+  const urgentCount = tasks.filter(task => (task.priority ?? '').toUpperCase() === 'URGENT' && !['CLOSED', 'APPROVED'].includes((task.status ?? '').toUpperCase())).length;
+  const awaitingReview = tasks.filter(task => (task.status ?? '').toUpperCase() === 'SUBMITTED').length;
+
+  async function openTask(task: WorkTask) {
+    setSelectedTask(task);
+    setTaskDetail(null);
+    setNoteText('');
+    setReturnReason('');
+    setDetailLoading(true);
+    try {
+      const detail = await apiRequest<TaskDetail>(`/api/tasks/${task.id}`, token);
+      setTaskDetail(detail);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to load task details.', 'error');
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function refreshSelectedTask(taskId: string) {
+    const detail = await apiRequest<TaskDetail>(`/api/tasks/${taskId}`, token);
+    setTaskDetail(detail);
+    setSelectedTask(detail);
+    await loadTasks(true);
+  }
+
+  async function addNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTask || !noteText.trim()) return;
+    setNoteBusy(true);
+    try {
+      await apiRequest<TaskNote>(`/api/tasks/${selectedTask.id}/notes`, token, {
+        method: 'POST',
+        body: JSON.stringify({ note_text: noteText.trim(), note_type: noteType }),
+      });
+      setNoteText('');
+      toast('Task note added.', 'success');
+      await refreshSelectedTask(selectedTask.id);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to add task note.', 'error');
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
+  async function changeStatus(action: string) {
+    if (!selectedTask) return;
+    if (action === 'return' && !returnReason.trim()) {
+      toast('Enter a reason before returning the task.', 'error');
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await apiRequest<WorkTask>(`/api/tasks/${selectedTask.id}/status`, token, {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          ...(action === 'return' ? { reason: returnReason.trim() } : {}),
+        }),
+      });
+      toast(`Task action “${action}” completed.`, 'success');
+      setReturnReason('');
+      await refreshSelectedTask(selectedTask.id);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Task status update failed.', 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function availableActions(task: WorkTask): { action: string; label: string; tone?: string }[] {
+    switch ((task.status ?? '').toUpperCase()) {
+      case 'ASSIGNED': return [{ action: 'acknowledge', label: 'Acknowledge' }];
+      case 'ACKNOWLEDGED': return [{ action: 'start', label: 'Start work' }];
+      case 'IN_PROGRESS': return [{ action: 'block', label: 'Mark blocked' }, { action: 'submit', label: 'Submit for review', tone: 'primary' }];
+      case 'SUBMITTED': return [{ action: 'return', label: 'Return for changes', tone: 'secondary' }, { action: 'approve', label: 'Approve', tone: 'primary' }];
+      case 'RETURNED': return [{ action: 'resubmit', label: 'Resume / resubmit' }];
+      case 'APPROVED': return [{ action: 'close', label: 'Close task' }];
+      default: return [];
+    }
+  }
+
+  async function createTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!title.trim()) {
+      toast('Enter a task title.', 'error');
+      return;
+    }
+    if (!instructions.trim()) {
+      toast('Enter the instructions for this task.', 'error');
+      return;
+    }
+    if (!assignee) {
+      toast('Select an active employee to assign this task.', 'error');
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      title: title.trim(),
+      instructions: instructions.trim(),
+      assigned_to_user_id: assignee,
+      priority,
+    };
+    if (receiptId.trim()) payload.receipt_id = receiptId.trim();
+    if (dueAt) payload.due_at = new Date(dueAt).toISOString();
+
+    setSaving(true);
+    try {
+      await apiRequest<WorkTask>('/api/tasks', token, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      toast('Task assigned successfully.', 'success');
+      setTitle('');
+      setInstructions('');
+      setReceiptId('');
+      setPriority('NORMAL');
+      setDueAt('');
+      await loadTasks(true);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Task assignment failed.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const userLabel = (id?: string) => {
+    if (!id) return '—';
+    const found = users.find(item => item.id === id);
+    return found ? `${found.display_name || found.username} (@${found.username})` : id;
+  };
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">WORK MANAGEMENT / ASSIGNMENT</span>
+          <h1>Work tasks</h1>
+          <p>Assign work, track status and review task records stored in SmartDMS.</p>
+        </div>
+        <div className="heading-actions">
+          <span className="environment-chip">{user.display_name || user.username || 'Signed-in user'}</span>
+          <button className="button secondary" type="button" onClick={() => { void loadUsers(); void loadTasks(true); }} disabled={refreshing || loadingTasks}>
+            {refreshing ? 'Refreshing…' : '↻ Refresh'}
+          </button>
+        </div>
+      </div>
+
+      <div className="stat-grid task-stat-grid">
+        <div className="stat-card"><div className="stat-top">Total tasks <span className="stat-icon">▤</span></div><strong>{tasks.length}</strong><small>Records returned by the task API</small></div>
+        <div className="stat-card"><div className="stat-top">Open work <span className="stat-icon blue">◷</span></div><strong>{activeCount}</strong><small>Not approved or closed</small></div>
+        <div className="stat-card"><div className="stat-top">Urgent open <span className="stat-icon amber">!</span></div><strong>{urgentCount}</strong><small>Requires priority attention</small></div>
+        <div className="stat-card"><div className="stat-top">Awaiting review <span className="stat-icon green">✓</span></div><strong>{awaitingReview}</strong><small>Submitted tasks</small></div>
+      </div>
+
+      <section className="panel task-create-panel">
+        <div className="panel-heading">
+          <div><h2>Assign a task</h2><p>Creates a record through POST /api/tasks. Task number, status and audit events should be server-controlled.</p></div>
+          <Badge tone="violet">New assignment</Badge>
+        </div>
+        <form className="task-form form-grid" onSubmit={createTask}>
+          <label>Task title <span className="required-mark">*</span>
+            <input value={title} onChange={event => setTitle(event.target.value)} maxLength={300} required placeholder="e.g. Review incoming correspondence" />
+          </label>
+          <label>Assign to <span className="required-mark">*</span>
+            <select value={assignee} onChange={event => setAssignee(event.target.value)} required disabled={loadingUsers || !!usersError}>
+              <option value="">{loadingUsers ? 'Loading active users…' : 'Select an employee'}</option>
+              {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} — {item.username}{item.roles?.length ? ` (${item.roles.join(', ')})` : ''}</option>)}
+            </select>
+          </label>
+          <label>Priority
+            <select value={priority} onChange={event => setPriority(event.target.value)}>
+              <option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option>
+            </select>
+          </label>
+          <label>Due date and time
+            <input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} />
+          </label>
+          <label>Receipt ID <span className="optional-label">Optional</span>
+            <input value={receiptId} onChange={event => setReceiptId(event.target.value)} placeholder="Link an existing receipt ID" />
+            <small className="field-help">Leave blank for a standalone task. Only use an existing receipt identifier.</small>
+          </label>
+          <label className="form-full">Instructions <span className="required-mark">*</span>
+            <textarea value={instructions} onChange={event => setInstructions(event.target.value)} rows={3} maxLength={10000} required placeholder="Describe the required work, context and expected outcome." />
+          </label>
+          {usersError && <div className="task-error form-full"><b>Could not load employees</b><span>{usersError}</span><button className="button secondary tiny" type="button" onClick={() => void loadUsers()}>Retry</button></div>}
+          {!usersError && !loadingUsers && users.length === 0 && <div className="task-warning form-full">No active employees were returned by the user API. Create or activate an employee before assigning work.</div>}
+          <div className="form-actions form-full">
+            <button className="button secondary" type="button" onClick={() => { setTitle(''); setInstructions(''); setAssignee(''); setReceiptId(''); setPriority('NORMAL'); setDueAt(''); }}>Clear form</button>
+            <button className="button primary" type="submit" disabled={saving || loadingUsers || !!usersError || users.length === 0}>{saving ? 'Assigning…' : '＋ Assign task'}</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="panel task-list-panel">
+        <div className="panel-heading">
+          <div><h2>Task register</h2><p>Live records returned by GET /api/tasks. No sample rows are shown.</p></div>
+          <Badge tone={tasksError ? 'amber' : 'green'}>{tasksError ? 'API needs attention' : 'Live API'}</Badge>
+        </div>
+        <div className="task-filters">
+          <div className="search-field"><span>⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search title, task number, assignee or ID" /></div>
+          <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Filter by status">
+            <option value="ALL">All statuses</option>
+            {['ASSIGNED','ACKNOWLEDGED','IN_PROGRESS','BLOCKED','SUBMITTED','RETURNED','APPROVED','CLOSED'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}
+          </select>
+          <select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)} aria-label="Filter by priority">
+            <option value="ALL">All priorities</option>{['LOW','NORMAL','HIGH','URGENT'].map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <span className="result-count">{filteredTasks.length} of {tasks.length}</span>
+        </div>
+        {tasksError ? (
+          <div className="empty-state task-empty"><span>!</span><b>Task list API could not be loaded</b><p>{tasksError}</p><p>The assignment form uses the confirmed POST endpoint. The GET /api/tasks list route has not yet been confirmed in the backend contract.</p><button className="button secondary" onClick={() => void loadTasks()} type="button">Retry task list</button></div>
+        ) : loadingTasks ? (
+          <div className="empty-state task-empty"><span>◷</span><b>Loading task register…</b><p>Fetching task records from the backend.</p></div>
+        ) : filteredTasks.length === 0 ? (
+          <div className="empty-state task-empty"><span>▤</span><b>{tasks.length ? 'No tasks match these filters' : 'No tasks returned yet'}</b><p>{tasks.length ? 'Change the search or filters to see more records.' : 'Create a task above. Once the backend list endpoint is available, saved tasks will appear here.'}</p></div>
+        ) : (
+          <div className="table-scroll">
+            <table className="task-table">
+              <thead><tr><th>TASK</th><th>ASSIGNED TO</th><th>PRIORITY</th><th>STATUS</th><th>DUE</th><th>CREATED</th><th>DETAILS</th></tr></thead>
+              <tbody>{filteredTasks.map(task => (
+                <tr key={task.id}>
+                  <td><b>{task.task_number ? `TASK-${task.task_number}` : task.id.slice(0, 8).toUpperCase()}</b><small>{task.title}</small></td>
+                  <td>{userLabel(task.assigned_to_user_id)}</td>
+                  <td><Badge tone={priorityTone(task.priority)}>{task.priority || 'NORMAL'}</Badge></td>
+                  <td><Badge tone={statusTone(task.status)}>{(task.status || 'UNKNOWN').replaceAll('_', ' ')}</Badge></td>
+                  <td>{formatDate(task.due_at)}</td>
+                  <td>{formatDate(task.created_at)}</td>
+                  <td><button className="button tiny secondary" type="button" onClick={() => void openTask(task)}>View</button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selectedTask && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setSelectedTask(null); setTaskDetail(null); } }}>
+        <section className="modal wide task-detail-modal" role="dialog" aria-modal="true" aria-labelledby="task-detail-title">
+          <div className="modal-head"><div><small>TASK RECORD</small><h2 id="task-detail-title">{selectedTask.task_number ? `TASK-${selectedTask.task_number}` : selectedTask.id}</h2></div><button className="icon-button" type="button" onClick={() => { setSelectedTask(null); setTaskDetail(null); }} aria-label="Close task details">×</button></div>
+          <div className="modal-body">
+            {detailLoading ? <div className="empty-state"><b>Loading task details…</b><p>Retrieving notes and event history from the backend.</p></div> : <>
+              <div className="task-detail-title"><h3>{(taskDetail ?? selectedTask).title}</h3><Badge tone={statusTone((taskDetail ?? selectedTask).status)}>{((taskDetail ?? selectedTask).status || 'UNKNOWN').replaceAll('_', ' ')}</Badge></div>
+              <p className="task-instructions">{(taskDetail ?? selectedTask).instructions || 'No instructions were supplied.'}</p>
+              <div className="task-detail-grid">
+                <div><small>Priority</small><b><Badge tone={priorityTone((taskDetail ?? selectedTask).priority)}>{(taskDetail ?? selectedTask).priority || 'NORMAL'}</Badge></b></div>
+                <div><small>Assigned to</small><b>{userLabel((taskDetail ?? selectedTask).assigned_to_user_id)}</b></div>
+                <div><small>Assigned by</small><b>{userLabel((taskDetail ?? selectedTask).assigned_by_user_id)}</b></div>
+                <div><small>Receipt ID</small><b>{(taskDetail ?? selectedTask).receipt_id || 'Not linked'}</b></div>
+                <div><small>Due at</small><b>{formatDate((taskDetail ?? selectedTask).due_at)}</b></div>
+                <div><small>Created at</small><b>{formatDate((taskDetail ?? selectedTask).created_at)}</b></div>
+                <div><small>Submitted at</small><b>{formatDate((taskDetail ?? selectedTask).submitted_at)}</b></div>
+                <div><small>Reviewed at</small><b>{formatDate((taskDetail ?? selectedTask).reviewed_at)}</b></div>
+                <div><small>Closed at</small><b>{formatDate((taskDetail ?? selectedTask).closed_at)}</b></div>
+                <div><small>Row version</small><b>{(taskDetail ?? selectedTask).row_version ?? '—'}</b></div>
+              </div>
+
+              <section className="panel task-detail-section">
+                <div className="panel-heading"><div><h3>Workflow actions</h3><p>Actions are validated by the API using the signed-in user's permissions.</p></div></div>
+                {availableActions(taskDetail ?? selectedTask).some(item => item.action === 'return') && <label>Reason for return <textarea value={returnReason} onChange={event => setReturnReason(event.target.value)} rows={2} maxLength={4000} placeholder="Explain what needs to be corrected before resubmission." /></label>}
+                <div className="form-actions">
+                  {availableActions(taskDetail ?? selectedTask).map(item => <button key={item.action} className={`button ${item.tone === 'primary' ? 'primary' : 'secondary'}`} type="button" disabled={actionBusy} onClick={() => void changeStatus(item.action)}>{actionBusy ? 'Updating…' : item.label}</button>)}
+                  {!availableActions(taskDetail ?? selectedTask).length && <span className="field-help">No further workflow action is available for this status.</span>}
+                </div>
+              </section>
+
+              <section className="panel task-detail-section">
+                <div className="panel-heading"><div><h3>Notes and progress</h3><p>Notes are stored in work_task_notes and appear in the task event history.</p></div><Badge>{taskDetail?.notes?.length ?? 0} notes</Badge></div>
+                <form className="task-note-form" onSubmit={addNote}>
+                  <label>Note type<select value={noteType} onChange={event => setNoteType(event.target.value as TaskNote['note_type'])}><option value="PROGRESS">Progress</option><option value="QUESTION">Question</option><option value="BLOCKER">Blocker</option><option value="RESPONSE">Response</option><option value="REVIEW">Review</option></select></label>
+                  <label>Note <textarea value={noteText} onChange={event => setNoteText(event.target.value)} rows={2} maxLength={10000} required placeholder="Record progress, a question, a blocker or a review comment." /></label>
+                  <button className="button primary" type="submit" disabled={noteBusy || !noteText.trim() || ['APPROVED', 'CLOSED'].includes((taskDetail?.status ?? selectedTask.status ?? '').toUpperCase())}>{noteBusy ? 'Saving…' : 'Add note'}</button>
+                </form>
+                {(taskDetail?.notes?.length ?? 0) === 0 ? <div className="empty-state compact"><p>No notes recorded for this task yet.</p></div> : <div className="task-note-list">{taskDetail?.notes?.map(note => <article className="task-note-item" key={note.id}><div><b>{note.author_username || note.author_user_id}</b><Badge>{note.note_type}</Badge><small>{formatDate(note.created_at)}</small></div><p>{note.note_text}</p></article>)}</div>}
+              </section>
+
+              <section className="panel task-detail-section">
+                <div className="panel-heading"><div><h3>Event history</h3><p>Read-only history from work_task_events.</p></div><Badge>{taskDetail?.events?.length ?? 0} events</Badge></div>
+                {(taskDetail?.events?.length ?? 0) === 0 ? <div className="empty-state compact"><p>No events were returned for this task.</p></div> : <div className="task-event-list">{taskDetail?.events?.map(item => <article className="task-event-item" key={item.id}><span className="event-marker"/><div><b>{item.event_type.replaceAll('_', ' ')}</b><small>{item.actor_username || item.actor_user_id} · {formatDate(item.created_at)}</small>{(item.from_status || item.to_status) && <p>{item.from_status || '—'} → {item.to_status || '—'}</p>}</div></article>)}</div>}
+              </section>
+            </>}
+          </div>
+        </section>
+      </div>}
+    </>
+  );
+}
+
+
+
+
+
+
+
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { ToastFn } from "../types";
+import {
+  getMarkingLookups, listMovements, markReceipt,
+  type MarkingLookups, type Movement,
+} from "../services/markingApi";
+import { listActiveUsers, type UserOption } from "../services/smartdmsApi";
+import "./dak/DakRegister.css";
+
+type Props = { receiptId: string; toast: ToastFn };
+
+type FormState = {
+  to_post_id: string;
+  assigned_to_user_id: string;
+  action_id: string;
+  priority_id: string;
+  instructions: string;
+  due_at: string;
+};
+
+const emptyForm = (): FormState => ({
+  to_post_id: "",
+  assigned_to_user_id: "",
+  action_id: "",
+  priority_id: "",
+  instructions: "",
+  due_at: "",
+});
+
+function displayDate(value?: string | null): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+}
+
+export function DakMarking({ receiptId, toast }: Props) {
+  const [lookups, setLookups] = useState<MarkingLookups>({ posts: [], actions: [], priorities: [] });
+  const [users, setUsers] = useState<UserOption[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [form, setForm] = useState<FormState>(emptyForm());
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadAll = useCallback(async () => {
+    if (!receiptId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [lk, mv, userList] = await Promise.all([
+        getMarkingLookups(), 
+        listMovements(receiptId),
+        listActiveUsers()
+      ]);
+      setLookups(lk);
+      setMovements(mv.items ?? []);
+      setUsers(userList.items ?? []);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not load marking data.";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [receiptId, toast]);
+
+  useEffect(() => { void loadAll(); }, [loadAll]);
+
+  const ready = lookups.posts.length > 0 && users.length > 0 && lookups.actions.length > 0 && lookups.priorities.length > 0;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form.to_post_id || !form.assigned_to_user_id || !form.action_id || !form.priority_id) {
+      setError("Select a post, a user, a marking action, and a priority.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await markReceipt(receiptId, [{
+        to_post_id: form.to_post_id,
+        assigned_to_user_id: form.assigned_to_user_id,
+        action_id: form.action_id,
+        priority_id: form.priority_id,
+        instructions: form.instructions.trim() || null,
+        due_at: form.due_at ? new Date(form.due_at).toISOString() : null,
+      }]);
+      toast("Work assigned successfully.", "success");
+      setForm(emptyForm());
+      const mv = await listMovements(receiptId);
+      setMovements(mv.items ?? []);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Assignment failed.";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="dak-panel">
+    <div className="dak-panel-head">
+      <div>
+        <h2>Mark / assign work</h2>
+        <p>Assign this dak to a post and a specific user with instructions.</p>
+      </div>
+      <button className="dak-btn" onClick={() => void loadAll()} disabled={loading}>Refresh</button>
+    </div>
+
+    {error && <div className="dak-notice dak-error" role="alert">{error}</div>}
+
+    {!loading && !ready && <div className="dak-notice">
+      Marking is unavailable until configuration exists:
+      {lookups.posts.length === 0 && " create a post (Organization module);"}
+      {users.length === 0 && " no active users found;"}
+      {lookups.actions.length === 0 && " add Workflow Actions (Master Data);"}
+      {lookups.priorities.length === 0 && " add Priority Levels (Master Data)."}
+    </div>}
+
+    <form className="dak-form" onSubmit={submit}>
+      <div className="dak-field">
+        <label htmlFor="markPost">Assign to Post (Seat) *</label>
+        <select id="markPost" required value={form.to_post_id}
+          onChange={e => setForm(f => ({ ...f, to_post_id: e.target.value }))}>
+          <option value="">— Select post —</option>
+          {lookups.posts.map(p => <option key={p.id} value={p.id}>{p.post_name} ({p.post_code})</option>)}
+        </select>
+      </div>
+
+      <div className="dak-field">
+        <label htmlFor="markUser">Assign to User (Officer) *</label>
+        <select id="markUser" required value={form.assigned_to_user_id}
+          onChange={e => setForm(f => ({ ...f, assigned_to_user_id: e.target.value }))}>
+          <option value="">— Select user —</option>
+          {users.map(u => <option key={u.id} value={u.id}>{u.username}</option>)}
+        </select>
+      </div>
+
+      <div className="dak-field">
+        <label htmlFor="markAction">Marking action *</label>
+        <select id="markAction" required value={form.action_id}
+          onChange={e => setForm(f => ({ ...f, action_id: e.target.value }))}>
+          <option value="">— Select action —</option>
+          {lookups.actions.map(a => <option key={a.id} value={a.id}>{a.action_name}</option>)}
+        </select>
+      </div>
+
+      <div className="dak-field">
+        <label htmlFor="markPriority">Priority *</label>
+        <select id="markPriority" required value={form.priority_id}
+          onChange={e => setForm(f => ({ ...f, priority_id: e.target.value }))}>
+          <option value="">— Select priority —</option>
+          {lookups.priorities.map(p => <option key={p.id} value={p.id}>{p.priority_name}</option>)}
+        </select>
+      </div>
+
+      <div className="dak-field">
+        <label htmlFor="markDue">Due date / time</label>
+        <input id="markDue" type="datetime-local" value={form.due_at}
+          onChange={e => setForm(f => ({ ...f, due_at: e.target.value }))} />
+      </div>
+
+      <div className="dak-field dak-field-full">
+        <label htmlFor="markInstructions">Instructions / note to the officer *</label>
+        <textarea id="markInstructions" rows={3} required maxLength={4000}
+          value={form.instructions}
+          onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))}
+          placeholder="e.g. Please verify the enclosure and prepare a reply for approval." />
+      </div>
+
+      <div className="dak-form-footer">
+        <button type="submit" className="dak-btn dak-btn-primary"
+          disabled={busy || loading || !ready || !form.instructions.trim()}>
+          {busy ? "Assigning…" : "Assign work"}
+        </button>
+      </div>
+    </form>
+
+    <div className="dak-panel-head">
+      <div><h3>Marking history ({movements.length})</h3><p>Every assignment is recorded against this dak.</p></div>
+    </div>
+
+    {movements.length === 0 ? <div className="dak-empty">No assignments yet.</div> : (
+      <div className="dak-table-wrap">
+        <table className="dak-table">
+          <thead>
+            <tr><th>POST</th><th>ACTION</th><th>PRIORITY</th><th>INSTRUCTIONS</th><th>DUE</th><th>STATUS</th></tr>
+          </thead>
+          <tbody>
+            {movements.map(m => <tr key={m.id}>
+              <td><strong>{m.to_post_name || "—"}</strong></td>
+              <td>{m.action_name || "—"}</td>
+              <td>{m.priority_name || "—"}</td>
+              <td style={{ whiteSpace: "pre-wrap" }}>{m.instructions || "—"}</td>
+              <td>{displayDate(m.due_at)}</td>
+              <td><span className="dak-status">{m.movement_status || "Unknown"}</span></td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>;
+}
+
+
+
+
+
+
+
+
+
+
+
+

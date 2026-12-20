@@ -1,0 +1,46 @@
+Step 1 — Start both applications
+Open two VS Code terminals.
+Terminal 1 — Backend
+cd E:\SmartDMS\backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+c
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+ruff check app/ --fix
+
+Terminal 2 — Frontend
+cd F:\SmartDMS\frontend
+npm run dev
+
+cd E:\SmartDMS\backend
+.\.venv\Scripts\Activate.ps1
+
+
+admin
+nimda.
+
+admin
+Admin@1234568
+
+parveen
+Parveen@gmail.com
+Parveen
+
+sandeep
+sandeep
+
+
+Database backend: postgresql+psycopg
+Database host: localhost
+Database port: 5432
+Database name: smartdms
+Username: smartdms_app
+Password configured: True
+(smartdms-api-py3.14) PS F:\SmartDMS\backend> 
+
+
+
+Set-Location "F:\SmartDMS\backend"
+
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/health/database" -Method Get

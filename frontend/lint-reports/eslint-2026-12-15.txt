@@ -1,0 +1,26 @@
+ESLint report captured from the local frontend run on 2026-12-15.
+
+(Original output attached to the ChatGPT conversation; this file preserves the reported 74 problems.)
+
+Summary: 72 errors, 2 warnings.
+
+Affected files:
+- src/pages/Admin.tsx
+- src/pages/Approvals.tsx
+- src/pages/Contacts.tsx
+- src/pages/DakMarking.tsx
+- src/pages/DakRegister.tsx
+- src/pages/Dispatch.tsx
+- src/pages/Documents.tsx
+- src/pages/Drafts.tsx
+- src/pages/FileNotes.tsx
+- src/pages/MasterData.tsx
+- src/pages/OfficeFiles.tsx
+- src/pages/SearchOCR.tsx
+- src/pages/TaskWorkbench.tsx
+- src/pages/WorkTasks.tsx
+- src/pages/admin/DocumentCategoriesManager.tsx
+- src/services/dak/receiptsApi.ts
+- src/services/smartdmsApi.ts
+
+Full diagnostic details are recorded in the source conversation attachment.
