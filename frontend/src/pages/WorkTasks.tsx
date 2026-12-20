@@ -228,6 +228,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   const [creationOptionsError, setCreationOptionsError] = useState('');
   const [priority, setPriority] = useState('NORMAL');
   const [dueAt, setDueAt] = useState('');
+  const [initialTaskFiles, setInitialTaskFiles] = useState<Array<{ file: File; retentionType: 'TEMP' | 'PERM'; indexInSearch: boolean }>>([]);
 
   const isAdmin = Boolean(
     (user as UserInfo & { role?: string; roles?: string[] }).role?.toLowerCase() === 'admin' ||
@@ -540,11 +541,21 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     if (dueAt) payload.due_at = `${dueAt}:00+05:30`;
     setSaving(true);
     try {
-      await apiRequest<WorkTask>('/api/tasks', token, {
+      const createdTask = await apiRequest<WorkTask>('/api/tasks', token, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      toast('Task assigned successfully.', 'success');
+      const uploadFailures: string[] = [];
+      for (const item of initialTaskFiles) {
+        try {
+          await uploadAndIndexFile(item.file, token, 'TASK', createdTask.id, item.retentionType, item.indexInSearch);
+        } catch (uploadError) {
+          uploadFailures.push(`${item.file.name}: ${uploadError instanceof Error ? uploadError.message : 'upload failed'}`);
+        }
+      }
+      if (uploadFailures.length) toast(`Task created, but ${uploadFailures.length} attachment(s) failed. Open the task and upload them again.`, 'error');
+      else toast(initialTaskFiles.length ? 'Task assigned with all attachments.' : 'Task assigned successfully.', 'success');
+      setInitialTaskFiles([]);
       setTitle(''); setInstructions(''); setReceiptId(''); setOfficeFileId(''); setTaskIssuerContactId('');
       setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]);
       await loadTasks(true);
@@ -619,6 +630,22 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <label className="form-full">Instructions <span className="required-mark">*</span>
             <textarea value={instructions} onChange={event => setInstructions(event.target.value)} rows={3} maxLength={10000} required placeholder="Describe the required work, context and expected outcome." />
           </label>
+          <div className="form-full task-initial-attachments">
+            <label>Initial task attachments <span className="optional-label">Optional · multiple files</span>
+              <input type="file" multiple onChange={event => {
+                const selected = Array.from(event.target.files ?? []);
+                setInitialTaskFiles(current => [...current, ...selected.map(file => ({ file, retentionType: 'TEMP' as const, indexInSearch: true }))]);
+                event.currentTarget.value = '';
+              }} />
+            </label>
+            {initialTaskFiles.map((item, index) => <div className="task-initial-file" key={`${item.file.name}-${item.file.size}-${index}`}>
+              <b>{item.file.name}</b><small>{(item.file.size / 1024 / 1024).toFixed(2)} MB</small>
+              <label>Retention <select value={item.retentionType} onChange={event => setInitialTaskFiles(current => current.map((entry, i) => i === index ? { ...entry, retentionType: event.target.value as 'TEMP' | 'PERM' } : entry))}><option value="TEMP">Temporary</option><option value="PERM">Permanent</option></select></label>
+              <label>Search index <select value={item.indexInSearch ? 'YES' : 'NO'} onChange={event => setInitialTaskFiles(current => current.map((entry, i) => i === index ? { ...entry, indexInSearch: event.target.value === 'YES' } : entry))}><option value="YES">Index in Search</option><option value="NO">Do not index</option></select></label>
+              <button className="button secondary tiny" type="button" onClick={() => setInitialTaskFiles(current => current.filter((_, i) => i !== index))}>Remove</button>
+            </div>)}
+            <small className="field-help">Each file gets its own retention and search-index choice. Files are attached after the task record is created.</small>
+          </div>
           <label className="form-full">Search Office Files
             <input value={fileSearch} onChange={event => setFileSearch(event.target.value)} placeholder="Search file number or subject" />
           </label>
@@ -682,7 +709,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <div className="form-actions form-full">
             <button className="button secondary" type="button" onClick={() => {
               setTitle(''); setInstructions(''); setAssignee(''); setReceiptId(''); setOfficeFileId('');
-              setTaskIssuerContactId(''); setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]);
+              setTaskIssuerContactId(''); setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]); setInitialTaskFiles([]);
             }}>Clear form</button>
             <button className="button primary" type="submit" disabled={saving || loadingUsers || !!usersError || creationOptionsLoading || !!creationOptionsError || users.length === 0 || officeFiles.length === 0}>
               {saving ? 'Assigning…' : '＋ Assign task'}
