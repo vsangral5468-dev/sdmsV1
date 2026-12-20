@@ -1,13 +1,15 @@
-﻿"""Central application configuration for SmartDMS."""
+"""Central application configuration for SmartDMS."""
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import AliasChoices
 
+from app.environment import selected_env_file
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=selected_env_file(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -46,7 +48,7 @@ class Settings(BaseSettings):
     # File storage
     vault_root: str = Field(
         default="./uploads",
-        validation_alias=AliasChoices("VAULT_ROOT", "UPLOAD_DIR"),
+        validation_alias=AliasChoices("SMARTDMS_VAULT_ROOT", "VAULT_ROOT", "UPLOAD_DIR"),
     )
 
     max_file_size: int = 50 * 1024 * 1024
