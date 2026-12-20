@@ -24,7 +24,12 @@ type WorkTask = {
   assigned_by_user_id?: string;
   created_by_user_id?: string;
   office_file_id?: string | null;
+  office_file_number?: string | null;
+  office_file_title?: string | null;
+  file_pertains_to_name?: string | null;
   task_issued_by_contact_id?: string | null;
+  task_issued_by_name?: string | null;
+  task_issued_by_identity_scope?: string | null;
   receipt_id?: string | null;
   due_at?: string | null;
   submitted_at?: string | null;
@@ -737,7 +742,10 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                 <div><small>Priority</small><b><Badge tone={priorityTone((taskDetail ?? selectedTask).priority)}>{(taskDetail ?? selectedTask).priority || 'NORMAL'}</Badge></b></div>
                 <div><small>Assigned to</small><b>{userLabel((taskDetail ?? selectedTask).assigned_to_user_id)}</b></div>
                 <div><small>Assigned by</small><b>{userLabel((taskDetail ?? selectedTask).assigned_by_user_id)}</b></div>
-                <div><small>Receipt ID</small><b>{(taskDetail ?? selectedTask).receipt_id || 'Not linked'}</b></div>
+                <div><small>Related Office File</small><b>{(taskDetail ?? selectedTask).office_file_number || (taskDetail ?? selectedTask).office_file_id || 'Not linked'}</b></div>
+                <div><small>File pertains to</small><b>{(taskDetail ?? selectedTask).file_pertains_to_name || 'Not recorded on Office File'}</b></div>
+                <div><small>Task issued by</small><b>{(taskDetail ?? selectedTask).task_issued_by_name || 'Not recorded'}</b></div>
+                <div><small>DAK reference</small><b>{(taskDetail ?? selectedTask).receipt_id || 'No Reference'}</b></div>
                 <div><small>Due at</small><b>{formatDate((taskDetail ?? selectedTask).due_at)}</b></div>
                 <div><small>Created at</small><b>{formatDate((taskDetail ?? selectedTask).created_at)}</b></div>
               </div>
