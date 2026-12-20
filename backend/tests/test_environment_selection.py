@@ -1,23 +1,22 @@
-from pathlib import Path
-
-import pytest
-
-from app.environment import BACKEND_DIR, selected_env_file
+import app.environment as environment
 
 
-def test_selected_env_file_defaults_to_backend_dotenv(monkeypatch):
+def test_selected_env_file_defaults_to_backend_dotenv(tmp_path, monkeypatch):
+    default_env = tmp_path / ".env"
+    default_env.write_text("SMARTDMS_ENV=development", encoding="utf-8")
+    monkeypatch.setattr(environment, "BACKEND_DIR", tmp_path)
     monkeypatch.delenv("SMARTDMS_ENV_FILE", raising=False)
 
-    assert selected_env_file() == BACKEND_DIR / ".env"
+    assert environment.selected_env_file() == default_env
 
 
 def test_selected_env_file_accepts_backend_relative_path(tmp_path, monkeypatch):
-    test_env = BACKEND_DIR / ".env.test"
+    test_env = tmp_path / ".env.test"
+    test_env.write_text("SMARTDMS_ENV=development", encoding="utf-8")
+    monkeypatch.setattr(environment, "BACKEND_DIR", tmp_path)
     monkeypatch.setenv("SMARTDMS_ENV_FILE", ".env.test")
-    try:
-        assert selected_env_file() == test_env.resolve()
-    finally:
-        monkeypatch.delenv("SMARTDMS_ENV_FILE", raising=False)
+
+    assert environment.selected_env_file() == test_env
 
 
 def test_selected_env_file_accepts_absolute_path(tmp_path, monkeypatch):
@@ -25,12 +24,16 @@ def test_selected_env_file_accepts_absolute_path(tmp_path, monkeypatch):
     env_file.write_text("DATABASE_URL=postgresql://test", encoding="utf-8")
     monkeypatch.setenv("SMARTDMS_ENV_FILE", str(env_file))
 
-    assert selected_env_file() == env_file.resolve()
+    assert environment.selected_env_file() == env_file.resolve()
 
 
 def test_selected_env_file_fails_closed_when_missing(tmp_path, monkeypatch):
     missing = tmp_path / "missing.env"
     monkeypatch.setenv("SMARTDMS_ENV_FILE", str(missing))
 
-    with pytest.raises(FileNotFoundError, match="environment file does not exist"):
-        selected_env_file()
+    try:
+        environment.selected_env_file()
+    except FileNotFoundError as exc:
+        assert "environment file does not exist" in str(exc)
+    else:
+        raise AssertionError("A missing explicitly selected env file must fail")
