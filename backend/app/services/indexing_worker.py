@@ -157,6 +157,7 @@ def process_asset(asset_id: str) -> None:
                                END
                            ) AS context_id,
                            cd.retention_type,
+                           COALESCE(cd.index_in_search, TRUE) AS index_in_search,
                            COALESCE(cd.attachment_role, ra.attachment_role) AS attachment_role,
                            dr.id::text AS receipt_id,
                            COALESCE(wt.id::text, ta.task_id::text) AS task_id,
@@ -246,6 +247,12 @@ def process_asset(asset_id: str) -> None:
 
             # Keep the database connection short-lived during extraction.
             row_data = dict(row)
+
+        if not row_data["index_in_search"]:
+            with engine.begin() as connection:
+                _set_asset_status(connection, asset_id, "NOT_INDEXED", error=None)
+            logger.info("Asset %s saved without search indexing by user choice.", asset_id)
+            return
 
         with engine.begin() as connection:
             _set_asset_status(
