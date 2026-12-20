@@ -34,7 +34,9 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     instructions: str = Field(min_length=1, max_length=10000)
     assigned_to_user_id: UUID
+    office_file_id: str = Field(min_length=1, max_length=100)
     receipt_id: str | None = Field(default=None, max_length=100)
+    task_issued_by_contact_id: str = Field(min_length=1, max_length=100)
     priority: Priority = "NORMAL"
     due_at: datetime | None = None
 
@@ -132,7 +134,8 @@ def _task_or_404(db: Session, task_id: UUID):
     row = (
         db.execute(
             text("""
-        SELECT id, task_number, receipt_id, title, instructions, priority, status,
+        SELECT id, task_number, office_file_id, task_issued_by_contact_id,
+               receipt_id, title, instructions, priority, status,
                assigned_to_user_id, assigned_by_user_id, created_by_user_id, due_at,
                submitted_at, reviewed_at, closed_at, created_at, updated_at, row_version
         FROM public.work_tasks WHERE id = :task_id
@@ -161,12 +164,89 @@ def _require_access(task: dict, user_id: UUID, permissions: set[str]) -> None:
         raise HTTPException(status_code=403, detail="You cannot access this task")
 
 
+def _is_admin_user(db: Session, user_id: UUID) -> bool:
+    return bool(db.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.users
+                WHERE id = :uid AND is_active = TRUE
+                  AND lower(role) IN ('admin', 'system_admin', 'super_admin')
+            ) OR EXISTS (
+                SELECT 1
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                WHERE ur.user_id = :uid
+                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+            )
+        """),
+        {"uid": user_id},
+    ).scalar_one())
+
+
+@router.get("/creation-options")
+def task_creation_options(
+    q: str | None = Query(default=None, max_length=200),
+    office_file_id: str | None = Query(default=None, max_length=100),
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Admin-only lookups for the Work Tasks create form; does not mutate DAK or file records."""
+    if not _is_admin_user(db, user.id):
+        raise HTTPException(status_code=403, detail="Only Admin can create and assign tasks")
+    pattern = f"%{q or ''}%"
+    files = db.execute(text("""
+        SELECT f.id::text AS id, f.file_number, f.file_title,
+               COALESCE(f.pertains_to_type, 'NONE') AS pertains_to_type,
+               f.pertains_to_contact_id::text AS pertains_to_contact_id,
+               f.pertains_to_unit_id,
+               f.pertains_to_name_snapshot AS pertains_to_name,
+               f.pertains_to_rank_snapshot AS pertains_to_rank,
+               f.pertains_to_org_snapshot AS pertains_to_organization
+        FROM public.office_files f
+        WHERE f.file_status = 'ACTIVE'
+          AND (CAST(:q AS text) = '' OR f.file_number ILIKE :pattern OR f.file_title ILIKE :pattern)
+        ORDER BY f.file_number DESC
+        LIMIT 200
+    """), {"q": q or "", "pattern": pattern}).mappings().all()
+    contacts = db.execute(text("""
+        SELECT id::text AS id, contact_name, COALESCE(identity_scope, 'EXTERNAL') AS identity_scope,
+               designation, COALESCE(organization, organization_name) AS organization
+        FROM public.contacts
+        WHERE is_active = TRUE
+        ORDER BY contact_name
+        LIMIT 500
+    """)).mappings().all()
+    receipts = []
+    if office_file_id:
+        file_exists = db.execute(text("""
+            SELECT 1 FROM public.office_files
+            WHERE id::text = :file_id AND file_status = 'ACTIVE'
+        """), {"file_id": office_file_id}).scalar_one_or_none()
+        if file_exists is None:
+            raise HTTPException(status_code=422, detail="Selected Office File does not exist or is inactive")
+        receipts = db.execute(text("""
+            SELECT id::text AS id, diary_number, document_title, subject,
+                   office_file_id::text AS office_file_id
+            FROM public.document_receipts
+            WHERE office_file_id::text = :file_id
+            ORDER BY created_at DESC NULLS LAST, diary_number DESC
+        """), {"file_id": office_file_id}).mappings().all()
+    return {
+        "files": [dict(row) for row in files],
+        "contacts": [dict(row) for row in contacts],
+        "receipts": [dict(row) for row in receipts],
+    }
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def assign_task(
     payload: TaskCreate,
     user=Depends(require_permissions("tasks.assign")),
     db: Session = Depends(get_db),
 ):
+    if not _is_admin_user(db, user.id):
+        raise HTTPException(status_code=403, detail="Only Admin can create and assign tasks")
+
     database_name = db.execute(text("SELECT current_database()")).scalar_one()
     if database_name != "smartdms_rebuild":
         raise HTTPException(
@@ -184,15 +264,40 @@ def assign_task(
             status_code=422, detail="Assigned user does not exist or is inactive"
         )
 
-    if payload.receipt_id is not None:
-        receipt_exists = db.execute(
-            text("""
-            SELECT 1 FROM public.document_receipts WHERE id = :receipt_id
+    office_file = db.execute(
+        text("""
+            SELECT id FROM public.office_files
+            WHERE id::text = :file_id AND file_status = 'ACTIVE'
         """),
+        {"file_id": payload.office_file_id},
+    ).scalar_one_or_none()
+    if office_file is None:
+        raise HTTPException(status_code=422, detail="Selected Office File does not exist or is inactive")
+
+    issuer = db.execute(
+        text("""
+            SELECT id FROM public.contacts
+            WHERE id::text = :contact_id AND is_active = TRUE
+              AND COALESCE(identity_scope, 'EXTERNAL') IN ('INTERNAL', 'EXTERNAL')
+        """),
+        {"contact_id": payload.task_issued_by_contact_id},
+    ).scalar_one_or_none()
+    if issuer is None:
+        raise HTTPException(status_code=422, detail="Task Issued By contact does not exist or is inactive")
+
+    if payload.receipt_id is not None:
+        receipt_file_id = db.execute(
+            text("""
+                SELECT office_file_id::text
+                FROM public.document_receipts
+                WHERE id::text = :receipt_id
+            """),
             {"receipt_id": payload.receipt_id},
         ).scalar_one_or_none()
-        if receipt_exists is None:
-            raise HTTPException(status_code=422, detail="Receipt does not exist")
+        if receipt_file_id is None:
+            raise HTTPException(status_code=422, detail="Selected DAK does not exist")
+        if receipt_file_id != payload.office_file_id:
+            raise HTTPException(status_code=422, detail="Selected DAK does not belong to the selected Office File")
 
     due_at = payload.due_at
     if due_at is not None and due_at.tzinfo is None:
@@ -204,16 +309,20 @@ def assign_task(
         task_id = db.execute(
             text("""
             INSERT INTO public.work_tasks
-                (receipt_id, title, instructions, priority, status,
+                (office_file_id, task_issued_by_contact_id, receipt_id,
+                 title, instructions, priority, status,
                  assigned_to_user_id, assigned_by_user_id, created_by_user_id,
                  due_at, created_at, updated_at, row_version)
             VALUES
-                (:receipt_id, :title, :instructions, :priority, 'ASSIGNED',
+                (:office_file_id, :issuer_contact_id, :receipt_id,
+                 :title, :instructions, :priority, 'ASSIGNED',
                  :assigned_to, :assigned_by, :created_by,
                  :due_at, now(), now(), 1)
             RETURNING id
         """),
             {
+                "office_file_id": payload.office_file_id,
+                "issuer_contact_id": payload.task_issued_by_contact_id,
                 "receipt_id": payload.receipt_id,
                 "title": payload.title.strip(),
                 "instructions": payload.instructions.strip(),
@@ -271,7 +380,8 @@ def list_tasks(
         rows = (
             db.execute(
                 text("""
-            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+            SELECT id, task_number, office_file_id, task_issued_by_contact_id,
+                   receipt_id, title, instructions, priority, status,
                    assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
                    reviewed_at, closed_at, created_at, updated_at, row_version
             FROM public.work_tasks
