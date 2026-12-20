@@ -47,7 +47,7 @@ def _task_context(db: Session, task_id: str, user) -> dict:
     task = db.execute(
         text("""
             SELECT t.id, t.receipt_id, t.assigned_to_user_id,
-                   t.assigned_by_user_id, t.status, dr.office_file_id,
+                   t.assigned_by_user_id, t.status, COALESCE(t.office_file_id, dr.office_file_id) AS office_file_id,
                    dr.section_id, dr.category_id, dr.subcategory_id
             FROM public.work_tasks t
             LEFT JOIN public.document_receipts dr
