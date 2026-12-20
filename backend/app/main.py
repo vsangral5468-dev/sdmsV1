@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,7 +12,7 @@ from app.environment import selected_env_file
 
 # Load the same explicitly selected environment file used by Settings and Alembic.
 ENV_PATH = selected_env_file()
-load_dotenv(dotenv_path=ENV_PATH)
+load_dotenv(dotenv_path=ENV_PATH, override=True)
 
 from app import attachments, ingestion, search
 from app.admin_master_data import router as admin_master_data_router
