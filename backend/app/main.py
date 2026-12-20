@@ -9,15 +9,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-# 1. Find the exact path to the .env file
-BASE_DIR = Path(__file__).resolve().parent.parent
-ENV_PATH = BASE_DIR / ".env"
+from app.environment import selected_env_file
 
-# 2. Force load it from that exact path
+# Load the same explicitly selected environment file used by Settings and Alembic.
+ENV_PATH = selected_env_file()
 load_dotenv(dotenv_path=ENV_PATH)
-
-print(f"DEBUG: Loaded .env from {ENV_PATH}")
-print(f"DEBUG: DAK_DIARY_PREFIX = '{os.getenv('DAK_DIARY_PREFIX')}'")
 
 from app import attachments, ingestion, search
 from app.admin_master_data import router as admin_master_data_router
