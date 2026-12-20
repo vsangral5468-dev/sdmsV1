@@ -134,11 +134,18 @@ def _task_or_404(db: Session, task_id: UUID):
     row = (
         db.execute(
             text("""
-        SELECT id, task_number, office_file_id, task_issued_by_contact_id,
-               receipt_id, title, instructions, priority, status,
-               assigned_to_user_id, assigned_by_user_id, created_by_user_id, due_at,
-               submitted_at, reviewed_at, closed_at, created_at, updated_at, row_version
-        FROM public.work_tasks WHERE id = :task_id
+        SELECT t.id, t.task_number, t.office_file_id,
+               f.file_number AS office_file_number, f.file_title AS office_file_title,
+               f.pertains_to_name_snapshot AS file_pertains_to_name,
+               t.task_issued_by_contact_id, issuer.contact_name AS task_issued_by_name,
+               COALESCE(issuer.identity_scope, 'EXTERNAL') AS task_issued_by_identity_scope,
+               t.receipt_id, t.title, t.instructions, t.priority, t.status,
+               t.assigned_to_user_id, t.assigned_by_user_id, t.created_by_user_id, t.due_at,
+               t.submitted_at, t.reviewed_at, t.closed_at, t.created_at, t.updated_at, t.row_version
+        FROM public.work_tasks t
+        LEFT JOIN public.office_files f ON f.id::text = t.office_file_id::text
+        LEFT JOIN public.contacts issuer ON issuer.id::text = t.task_issued_by_contact_id::text
+        WHERE t.id = :task_id
     """),
             {"task_id": task_id},
         )
@@ -397,7 +404,8 @@ def list_tasks(
         rows = (
             db.execute(
                 text("""
-            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+            SELECT id, task_number, office_file_id, task_issued_by_contact_id,
+                   receipt_id, title, instructions, priority, status,
                    assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
                    reviewed_at, closed_at, created_at, updated_at, row_version
             FROM public.work_tasks
@@ -411,7 +419,8 @@ def list_tasks(
         rows = (
             db.execute(
                 text("""
-            SELECT id, task_number, receipt_id, title, instructions, priority, status,
+            SELECT id, task_number, office_file_id, task_issued_by_contact_id,
+                   receipt_id, title, instructions, priority, status,
                    assigned_to_user_id, assigned_by_user_id, due_at, submitted_at,
                    reviewed_at, closed_at, created_at, updated_at, row_version
             FROM public.work_tasks
