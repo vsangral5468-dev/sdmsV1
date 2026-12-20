@@ -237,6 +237,7 @@ async def upload_and_index(
     context_type: str = Form(...),
     context_id: str = Form(...),
     retention_type: str = Form("TEMP"),
+    index_in_search: bool = Form(True),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -251,6 +252,8 @@ async def upload_and_index(
 
     if retention_type not in {"TEMP", "PERM"}:
         raise HTTPException(status_code=422, detail="retention_type must be TEMP or PERM.")
+    if not index_in_search and context_type != "TASK":
+        raise HTTPException(status_code=422, detail="Search indexing can only be disabled for task attachments.")
     if context_type not in ALLOWED_CONTEXT_TYPES:
         raise HTTPException(status_code=422, detail="Invalid context_type. Use DAK, TASK, TASK_NOTE, or DIRECT_UPLOAD.")
     if context_type in {"DAK", "TASK", "TASK_NOTE"} and not normalized_context_id:
@@ -412,7 +415,7 @@ async def upload_and_index(
                     id, original_filename, system_filename, file_path,
                     mime_type, file_size_bytes, context_type, context_id,
                     uploaded_by_user_id, es_index_status, created_at, updated_at,
-                    office_file_id, retention_type, attachment_role,
+                    office_file_id, retention_type, attachment_role, index_in_search,
                     sha256_hash, file_extension, section_id, category_id, subcategory_id
                 )
                 VALUES
@@ -420,8 +423,8 @@ async def upload_and_index(
                     CAST(:id AS uuid), :original_name, :stored_name, :file_path,
                     :mime_type, :file_size, :context_type, :context_id,
                     CAST(:user_id AS uuid), 'PENDING', now(), now(),
-                    CAST(:office_file_id AS uuid), :retention_type, 'SUPPORTING',
-                    :sha256, :extension, :section_id, CAST(:category_id AS uuid),
+                    CAST(:office_file_id AS uuid), :retention_type, 'SUPPORTING', :index_in_search,
+                    :sha256, :extension, CAST(:section_id AS text), CAST(:category_id AS uuid),
                     CAST(:subcategory_id AS uuid)
                 )
             """),
@@ -431,7 +434,7 @@ async def upload_and_index(
                 "mime_type": mime_type, "file_size": len(contents),
                 "context_type": context_type, "context_id": normalized_context_id,
                 "user_id": user_id, "office_file_id": office_file_id,
-                "retention_type": retention_type, "sha256": sha256_hex,
+                "retention_type": retention_type, "index_in_search": index_in_search, "sha256": sha256_hex,
                 "extension": extension, "section_id": section_id,
                 "category_id": category_id, "subcategory_id": subcategory_id,
             },
@@ -550,6 +553,7 @@ async def upload_and_index(
         "asset_id": asset_id,
         "chunks_indexed": 0,
         "retention_type": retention_type,
+        "index_in_search": index_in_search,
         "task_id": task_id_for_attachment,
         "receipt_id": receipt_id_for_attachment,
         "office_file_id": office_file_id,
