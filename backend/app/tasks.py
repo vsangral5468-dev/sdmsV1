@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_db
 from app.current_user import get_current_user
 from app.permissions import require_permissions
+from app.config import settings
 
 router = APIRouter(prefix="/api/tasks", tags=["Work Tasks"])
 
@@ -255,10 +256,15 @@ def assign_task(
         raise HTTPException(status_code=403, detail="Only Admin can create and assign tasks")
 
     database_name = db.execute(text("SELECT current_database()")).scalar_one()
-    if database_name != "smartdms_rebuild":
+    if not settings.task_writes_enabled:
+        raise HTTPException(status_code=503, detail="Task writes are disabled by configuration")
+    if database_name != settings.task_writes_database:
         raise HTTPException(
-            status_code=503, detail="Task writes are enabled only for smartdms_rebuild"
+            status_code=503,
+            detail=f"Task writes are enabled only for the explicitly configured database ({settings.task_writes_database})",
         )
+    if database_name in settings.protected_database_names:
+        raise HTTPException(status_code=503, detail="Task writes are blocked for a protected database")
 
     assignee = db.execute(
         text("""
