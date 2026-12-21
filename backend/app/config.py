@@ -26,6 +26,9 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = "postgresql://smartdms:smartdms@localhost:5432/smartdms"
+    task_writes_enabled: bool = False
+    task_writes_database: str = "smartdms_test_clean"
+    protected_database_names: set[str] = {"smartdms_rebuild", "smartdms_test"}
 
     # OpenSearch
     opensearch_host: str = "localhost"
