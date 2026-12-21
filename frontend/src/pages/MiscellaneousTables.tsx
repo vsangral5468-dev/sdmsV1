@@ -45,12 +45,12 @@ export function MiscellaneousTables({ token, user, toast }: { token: string; use
     if (!category && result.items?.length) setCategory(result.items[0].id);
   },[token,category]);
   const loadTables = useCallback(async () => {
-    if (!category) { setTables([]); return; }
+    if (!category) return;
     const result = await api.tables(token,category,subcategory || undefined,dateFrom || undefined,dateTo || undefined);
     setTables(result.items || []);
   },[token,category,subcategory,dateFrom,dateTo]);
   const loadTable = useCallback(async () => {
-    if (!tableId) { setColumns([]); setRows([]); return; }
+    if (!tableId) return;
     const result = await api.table(token,tableId);
     setColumns(result.columns || []);
     setRows(result.rows || []);
@@ -59,15 +59,14 @@ export function MiscellaneousTables({ token, user, toast }: { token: string; use
     setCells(next);
   },[token,tableId]);
 
-  useEffect(()=>{setLoading(true);loadCategories().catch(e=>toast(e.message,'error')).finally(()=>setLoading(false));},[loadCategories,toast]);
+  useEffect(()=>{loadCategories().catch(e=>toast(e instanceof Error?e.message:'Unable to load categories.','error')).finally(()=>setLoading(false));},[loadCategories,toast]);
   useEffect(()=>{loadTables().catch(e=>toast(e.message,'error'));},[loadTables,toast]);
-  useEffect(()=>{if(tableId && !tables.some(t=>t.id===tableId))setTableId('');},[tables,tableId]);
   useEffect(()=>{loadTable().catch(e=>toast(e.message,'error'));},[loadTable,toast]);
 
   const currentCategory = categories.find(c=>c.id===category);
   const currentTable = tables.find(t=>t.id===tableId);
   const filteredTables = useMemo(()=>tables.filter(t=>t.name.toLowerCase().includes(search.toLowerCase())),[tables,search]);
-  const run = async (fn:()=>Promise<any>, message:string) => {
+  const run = async (fn:()=>Promise<unknown>, message:string) => {
     setBusy(true);
     try { await fn(); toast(message,'success'); await loadCategories(); await loadTables(); if(tableId) await loadTable(); }
     catch(e) { toast(e instanceof Error?e.message:'Action failed','error'); }
