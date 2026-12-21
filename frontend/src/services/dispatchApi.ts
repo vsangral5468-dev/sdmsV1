@@ -9,7 +9,7 @@ export type ApprovedDraft = {
 };
 
 export type DispatchMode = { id: string; mode_name: string };
-export type AssetOption = { id: string; registry_number: string; title: string };
+export type AssetOption = { id: string; title: string };
 
 export type DispatchLookups = {
   approved_drafts: ApprovedDraft[];
