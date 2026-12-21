@@ -59,6 +59,7 @@ class StatusChange(BaseModel):
         "close",
         "park",
         "resume_review",
+        "resume",
         "reject",
     ]
     reason: str | None = Field(default=None, max_length=4000)
@@ -909,6 +910,7 @@ def change_task_status(
         "block": ("IN_PROGRESS", "BLOCKED", "tasks.update_own", True),
         "submit": ("IN_PROGRESS", "SUBMITTED", "tasks.update_own", True),
         "resubmit": ("RETURNED", "IN_PROGRESS", "tasks.update_own", True),
+        "resume": ("BLOCKED", "IN_PROGRESS", "tasks.update_own", True),
         "return": ("SUBMITTED", "RETURNED", "tasks.review", False),
         "reject": ("SUBMITTED", "REJECTED", "tasks.review", False),
         "approve": ("SUBMITTED", "APPROVED", "tasks.review", False),
