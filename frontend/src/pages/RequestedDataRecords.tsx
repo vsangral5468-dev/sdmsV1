@@ -29,7 +29,7 @@ export function RequestedDataRecords({toast,onBack}:{toast:ToastFn;onBack:()=>vo
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false);
  const [newType,setNewType]=useState(''),[newDevice,setNewDevice]=useState('');
  const loadOptions=async()=>{try{const r=await getRequestedDataOptions();setOptions(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load dropdown options.','error');}};
- const load=async()=>{setLoading(true);try{const p:Record<string,string>={};if(from)p.requested_from=from;if(to)p.requested_to=to;if(statementFrom)p.statement_from=statementFrom;if(statementTo)p.statement_to=statementTo;const r=await listRequestedData(p);setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
+ const load=async()=>{try{const p:Record<string,string>={};if(from)p.requested_from=from;if(to)p.requested_to=to;if(statementFrom)p.statement_from=statementFrom;if(statementTo)p.statement_to=statementTo;const r=await listRequestedData(p);setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
  useEffect(()=>{void loadOptions();},[]);
  useEffect(()=>{void load();},[from,to,statementFrom,statementTo]);
  const change=(key:keyof RequestedDataPayload,value:string|null)=>setForm(v=>({...v,[key]:value}));
