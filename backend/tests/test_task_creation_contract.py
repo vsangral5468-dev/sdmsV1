@@ -1,10 +1,13 @@
 from datetime import UTC, datetime
 from uuid import uuid4
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.tasks import TaskCreate
+from app.config import settings
+from app.tasks import TaskCreate, _ensure_task_writes_enabled
 
 
 def test_task_requires_office_file_and_issuing_contact():
@@ -43,3 +46,40 @@ def test_task_accepts_optional_registered_dak_reference():
     )
 
     assert payload.receipt_id == "DAK-123"
+
+
+
+class CurrentDatabaseSession:
+    def __init__(self, database_name: str):
+        self.database_name = database_name
+
+    def execute(self, statement):
+        class Result:
+            def scalar_one(inner_self):
+                return self.database_name
+        return Result()
+
+
+def test_task_mutations_are_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(settings, "task_writes_enabled", False)
+    monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
+    with pytest.raises(HTTPException) as exc:
+        _ensure_task_writes_enabled(CurrentDatabaseSession("smartdms_test_clean"))
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.parametrize("database_name", ["smartdms_test", "smartdms_rebuild"])
+def test_task_mutations_are_blocked_on_protected_databases(monkeypatch, database_name):
+    monkeypatch.setattr(settings, "task_writes_enabled", True)
+    monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
+    monkeypatch.setattr(settings, "protected_database_names", {"smartdms_test", "smartdms_rebuild"})
+    with pytest.raises(HTTPException) as exc:
+        _ensure_task_writes_enabled(CurrentDatabaseSession(database_name))
+    assert exc.value.status_code == 503
+
+
+def test_task_mutations_are_allowed_only_on_explicit_clean_test_database(monkeypatch):
+    monkeypatch.setattr(settings, "task_writes_enabled", True)
+    monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
+    monkeypatch.setattr(settings, "protected_database_names", {"smartdms_test", "smartdms_rebuild"})
+    _ensure_task_writes_enabled(CurrentDatabaseSession("smartdms_test_clean"))
