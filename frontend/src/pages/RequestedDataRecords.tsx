@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ToastFn } from '../types';
 import {
@@ -28,10 +28,10 @@ export function RequestedDataRecords({toast,onBack}:{toast:ToastFn;onBack:()=>vo
  const [statementFrom,setStatementFrom]=useState(''),[statementTo,setStatementTo]=useState('');
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false);
  const [newType,setNewType]=useState(''),[newDevice,setNewDevice]=useState('');
- const loadOptions=async()=>{try{const r=await getRequestedDataOptions();setOptions(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load dropdown options.','error');}};
- const load=async()=>{try{const p:Record<string,string>={};if(from)p.requested_from=from;if(to)p.requested_to=to;if(statementFrom)p.statement_from=statementFrom;if(statementTo)p.statement_to=statementTo;const r=await listRequestedData(p);setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
- useEffect(()=>{void loadOptions();},[]);
- useEffect(()=>{void load();},[from,to,statementFrom,statementTo]);
+ const loadOptions=useCallback(async()=>{try{const r=await getRequestedDataOptions();setOptions(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load dropdown options.','error');}},[toast]);
+ const load=useCallback(async()=>{try{const p:Record<string,string>={};if(from)p.requested_from=from;if(to)p.requested_to=to;if(statementFrom)p.statement_from=statementFrom;if(statementTo)p.statement_to=statementTo;const r=await listRequestedData(p);setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}},[from,to,statementFrom,statementTo,toast]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{void loadOptions();},0);return ()=>window.clearTimeout(timer);},[loadOptions]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{void load();},0);return ()=>window.clearTimeout(timer);},[load]);
  const change=(key:keyof RequestedDataPayload,value:string|null)=>setForm(v=>({...v,[key]:value}));
  const reset=()=>{setForm(fresh());setEdit(null);};
  const addOption=async(category:'data_type'|'device_name',value:string)=>{if(!value.trim())return;try{await addRequestedDataOption(category,value.trim());toast('Custom option added.','success');if(category==='data_type'){setNewType('');setForm(v=>({...v,data_type:value.trim()}));}else{setNewDevice('');setForm(v=>({...v,device_name:value.trim()}));}await loadOptions();}catch(e){toast(e instanceof Error?e.message:'Unable to add option.','error');}};
