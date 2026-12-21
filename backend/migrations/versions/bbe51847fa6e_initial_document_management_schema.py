@@ -21,7 +21,15 @@ def upgrade() -> None:
     # drafts/notes/work-task schema. Keep its DDL in a versioned SQL companion
     # file so clean installs and deployed databases share the same baseline.
     schema_path = Path(__file__).resolve().parents[1] / "schema_baseline.sql"
-    statements = schema_path.read_text(encoding="utf-8").split(";")
+    schema_sql = schema_path.read_text(encoding="utf-8")
+    # pg_dump emits semicolon-delimited object metadata in ``-- Name:``
+    # comments. Remove those whole comment lines before splitting statements;
+    # otherwise fragments such as ``Type: EXTENSION`` are sent to PostgreSQL.
+    schema_sql = "\n".join(
+        line for line in schema_sql.splitlines()
+        if not line.lstrip().startswith("-- Name:")
+    )
+    statements = schema_sql.split(";")
     for statement in statements:
         if statement.strip():
             op.execute(statement)
