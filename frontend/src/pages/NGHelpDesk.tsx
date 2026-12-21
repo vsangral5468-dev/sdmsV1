@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ToastFn } from '../types';
 import { createNGHelpDesk, deleteNGHelpDesk, exportNGHelpDesk, listNGHelpDesk, updateNGHelpDesk, type NGHelpDeskPayload, type NGHelpDeskRecord } from '../services/smartdmsApi';
@@ -10,8 +10,8 @@ function saveBlob(blob: Blob, name: string) { const url = URL.createObjectURL(bl
 export function NGHelpDesk({toast,onBack}:{toast:ToastFn;onBack:()=>void}) {
  const [rows,setRows]=useState<NGHelpDeskRecord[]>([]), [form,setForm]=useState<NGHelpDeskPayload>(fresh), [edit,setEdit]=useState<string|null>(null);
  const [from,setFrom]=useState(''), [to,setTo]=useState(''), [loading,setLoading]=useState(false), [saving,setSaving]=useState(false);
- const load=async()=>{try{const r=await listNGHelpDesk({date_from:from||undefined,date_to:to||undefined});setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
- useEffect(()=>{void load();},[from,to]);
+ const load=useCallback(async()=>{try{const r=await listNGHelpDesk({date_from:from||undefined,date_to:to||undefined});setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}},[from,to,toast]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{void load();},0);return ()=>window.clearTimeout(timer);},[load]);
  const change=(key:keyof NGHelpDeskPayload,value:string)=>setForm(v=>({...v,[key]:value}));
  const reset=()=>{setForm(fresh());setEdit(null);};
  const submit=async(e:FormEvent)=>{e.preventDefault();setSaving(true);try{const data={...form,occurred_at:new Date(form.occurred_at).toISOString(),office_name:form.office_name.trim()};if(edit)await updateNGHelpDesk(edit,data);else await createNGHelpDesk(data);toast('NG Help Desk record saved.','success');reset();await load();}catch(err){toast(err instanceof Error?err.message:'Save failed.','error');}finally{setSaving(false);}};
