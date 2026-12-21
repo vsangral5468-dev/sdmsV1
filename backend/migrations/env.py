@@ -1,10 +1,12 @@
 ﻿from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
+from fastapi import HTTPException
 
 from app.main import settings
 from app.database import Base
+from app.config import settings
 from app import models  # noqa: F401 - registers all models
 
 config = context.config
@@ -39,6 +41,16 @@ def run_migrations_online():
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        actual_database = connection.execute(text("SELECT current_database()")).scalar_one()
+        if not settings.migrations_enabled:
+            raise RuntimeError("Alembic migrations are disabled. Set MIGRATIONS_ENABLED=true only for the isolated validation database.")
+        if actual_database != settings.migration_database_name:
+            raise RuntimeError(
+                f"Refusing migrations: connected database '{actual_database}' does not match "
+                f"the explicitly approved target '{settings.migration_database_name}'."
+            )
+        if actual_database in settings.protected_database_names:
+            raise RuntimeError(f"Refusing migrations against protected database '{actual_database}'.")
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
