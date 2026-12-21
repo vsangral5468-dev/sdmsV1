@@ -26,6 +26,7 @@ TABLES = (
     ("role_permissions", ("role_id", "permission_id")),
     ("users", ("id",)),
     ("user_roles", ("user_id", "role_id")),
+    ("user_post_assignments", ("id",)),
 )
 
 
@@ -80,7 +81,7 @@ def ensure_no_identity_collisions(
 ) -> None:
     checks = (
         ("users", users, ("username", "email")),
-        ("app_roles", roles, ("role_code",)),
+        ("app_roles", roles, ("role_code", "role_name")),
         ("app_permissions", permissions, ("permission_code",)),
     )
     for table, source_rows, unique_columns in checks:
@@ -168,6 +169,24 @@ def main() -> None:
                             source_rows["app_roles"],
                             source_rows["app_permissions"],
                         )
+                        # Post assignments reference organization_posts, which
+                        # are intentionally not copied by this identity-only job.
+                        # Refuse the whole transaction if the clean DB does not
+                        # already contain every referenced post ID.
+                        missing_posts = sorted({
+                            str(row["post_id"])
+                            for row in source_rows["user_post_assignments"]
+                            if target.execute(
+                                text("SELECT 1 FROM public.organization_posts WHERE id = :id"),
+                                {"id": row["post_id"]},
+                            ).scalar_one_or_none() is None
+                        })
+                        if missing_posts:
+                            raise SystemExit(
+                                "Target organization_posts is missing post IDs "
+                                f"required by source user assignments ({len(missing_posts)} missing). "
+                                "No target rows were changed; sync organization structure first."
+                            )
 
                         print(f"Source (READ ONLY): {source_name}")
                         print(f"Target: {target_name}")
