@@ -59,9 +59,18 @@ export function MiscellaneousTables({ token, user, toast }: { token: string; use
     setCells(next);
   },[token,tableId]);
 
-  useEffect(()=>{loadCategories().catch(e=>toast(e instanceof Error?e.message:'Unable to load categories.','error')).finally(()=>setLoading(false));},[loadCategories,toast]);
-  useEffect(()=>{loadTables().catch(e=>toast(e.message,'error'));},[loadTables,toast]);
-  useEffect(()=>{loadTable().catch(e=>toast(e.message,'error'));},[loadTable,toast]);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>{void loadCategories().catch(e=>toast(e instanceof Error?e.message:'Unable to load categories.','error')).finally(()=>setLoading(false));},0);
+    return ()=>window.clearTimeout(timer);
+  },[loadCategories,toast]);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>{void loadTables().catch(e=>toast(e instanceof Error?e.message:'Unable to load tables.','error'));},0);
+    return ()=>window.clearTimeout(timer);
+  },[loadTables,toast]);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>{void loadTable().catch(e=>toast(e instanceof Error?e.message:'Unable to load table.','error'));},0);
+    return ()=>window.clearTimeout(timer);
+  },[loadTable,toast]);
 
   const currentCategory = categories.find(c=>c.id===category);
   const currentTable = tables.find(t=>t.id===tableId);
