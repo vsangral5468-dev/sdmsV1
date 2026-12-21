@@ -152,7 +152,7 @@ export function Dispatch({ toast }: Props) {
           <label htmlFor="dispAsset">Issued asset (signed/scanned document) *</label>
           <select id="dispAsset" required value={selectedAssetId} onChange={e => setSelectedAssetId(e.target.value)}>
             <option value="">— Select the final signed document —</option>
-            {lookups.assets.map(a => <option key={a.id} value={a.id}>{a.registry_number} — {a.title}</option>)}
+            {lookups.assets.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}
           </select>
           <small>Upload the signed scan in Documents first, then select it here.</small>
         </div>
