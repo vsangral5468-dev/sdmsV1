@@ -37,3 +37,23 @@ def test_selected_env_file_fails_closed_when_missing(tmp_path, monkeypatch):
         assert "environment file does not exist" in str(exc)
     else:
         raise AssertionError("A missing explicitly selected env file must fail")
+
+
+from app.config import Settings
+
+
+def test_task_write_policy_defaults_to_disabled(monkeypatch):
+    monkeypatch.delenv("TASK_WRITES_ENABLED", raising=False)
+    monkeypatch.delenv("TASK_WRITES_DATABASE", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.task_writes_enabled is False
+    assert settings.task_writes_database == "smartdms_test_clean"
+    assert {"smartdms_rebuild", "smartdms_test"}.issubset(settings.protected_database_names)
+
+
+def test_task_write_policy_can_be_explicitly_enabled_for_clean_test_db(monkeypatch):
+    monkeypatch.setenv("TASK_WRITES_ENABLED", "true")
+    monkeypatch.setenv("TASK_WRITES_DATABASE", "smartdms_test_clean")
+    settings = Settings(_env_file=None)
+    assert settings.task_writes_enabled is True
+    assert settings.task_writes_database == "smartdms_test_clean"
