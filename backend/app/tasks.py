@@ -158,6 +158,21 @@ def _task_or_404(db: Session, task_id: UUID):
     return dict(row)
 
 
+
+def _ensure_task_writes_enabled(db: Session) -> None:
+    """Fail closed for every Work Tasks mutation outside the explicitly approved test DB."""
+    database_name = db.execute(text("SELECT current_database()")).scalar_one()
+    if not settings.task_writes_enabled:
+        raise HTTPException(status_code=503, detail="Task writes are disabled by configuration")
+    if database_name != settings.task_writes_database:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Task writes are enabled only for the explicitly configured database ({settings.task_writes_database})",
+        )
+    if database_name in settings.protected_database_names:
+        raise HTTPException(status_code=503, detail="Task writes are blocked for a protected database")
+
+
 def _can_access(task: dict, user_id: UUID, permissions: set[str]) -> bool:
     # Ordinary users are scoped strictly to tasks assigned to them.
     # Assigners/reviewers retain organisation-wide access only through read_all.
@@ -703,6 +718,7 @@ def add_task_note(
     task = _task_or_404(db, task_id)
     permissions = _permission_codes(db, user.id)
     _require_access(task, user.id, permissions)
+    _ensure_task_writes_enabled(db)
     if "tasks.review" in permissions:
         raise HTTPException(
             status_code=403,
@@ -769,6 +785,7 @@ def add_admin_message(
     task = _task_or_404(db, task_id)
     permissions = _permission_codes(db, user.id)
     _require_access(task, user.id, permissions)
+    _ensure_task_writes_enabled(db)
     if "tasks.review" not in permissions:
         raise HTTPException(status_code=403, detail="Admin task permission required")
     if task["status"] in ("APPROVED", "CLOSED", "REJECTED"):
@@ -814,6 +831,7 @@ def add_admin_private_note(
     task = _task_or_404(db, task_id)
     permissions = _permission_codes(db, user.id)
     _require_access(task, user.id, permissions)
+    _ensure_task_writes_enabled(db)
     if "tasks.review" not in permissions:
         raise HTTPException(status_code=403, detail="Admin-only notes")
     if task["status"] in ("APPROVED", "CLOSED", "REJECTED"):
@@ -876,6 +894,7 @@ def change_task_status(
     task = _task_or_404(db, task_id)
     permissions = _permission_codes(db, user.id)
     _require_access(task, user.id, permissions)
+    _ensure_task_writes_enabled(db)
 
     actor_id = str(user.id)
     assignee_id = str(task["assigned_to_user_id"])
