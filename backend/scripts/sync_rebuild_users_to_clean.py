@@ -152,31 +152,33 @@ def main() -> None:
                 source_rows = {table: read_rows(source, table) for table, _ in TABLES}
 
                 with target_engine.connect() as target:
-                    target_name = current_database(target)
-                    if target_name != EXPECTED_TARGET_DB:
-                        raise SystemExit(
-                            f"Target safety check failed: got {target_name!r}; "
-                            f"expected {EXPECTED_TARGET_DB!r}."
-                        )
-                    ensure_compatible(source, target)
-                    ensure_no_identity_collisions(
-                        target,
-                        source_rows["users"],
-                        source_rows["app_roles"],
-                        source_rows["app_permissions"],
-                    )
-
-                    print(f"Source (READ ONLY): {source_name}")
-                    print(f"Target: {target_name}")
-                    for table, _ in TABLES:
-                        print(f"{table}: {len(source_rows[table])} source rows")
-
-                    if not args.apply:
-                        print("DRY RUN ONLY. No target rows were changed.")
-                        print("Review counts, then rerun with --apply to commit.")
-                        return
-
+                    # Begin before the preflight SELECTs so SQLAlchemy 2.x
+                    # does not leave an implicit transaction open.
                     with target.begin():
+                        target_name = current_database(target)
+                        if target_name != EXPECTED_TARGET_DB:
+                            raise SystemExit(
+                                f"Target safety check failed: got {target_name!r}; "
+                                f"expected {EXPECTED_TARGET_DB!r}."
+                            )
+                        ensure_compatible(source, target)
+                        ensure_no_identity_collisions(
+                            target,
+                            source_rows["users"],
+                            source_rows["app_roles"],
+                            source_rows["app_permissions"],
+                        )
+
+                        print(f"Source (READ ONLY): {source_name}")
+                        print(f"Target: {target_name}")
+                        for table, _ in TABLES:
+                            print(f"{table}: {len(source_rows[table])} source rows")
+
+                        if not args.apply:
+                            print("DRY RUN ONLY. No target rows were changed.")
+                            print("Review counts, then rerun with --apply to commit.")
+                            return
+
                         copied = {}
                         for table, conflict_columns in TABLES:
                             copied[table] = insert_rows(
