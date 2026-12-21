@@ -1,4 +1,4 @@
-﻿from sqlalchemy import text
+from sqlalchemy import text
 from app.auth import get_db
 
 db = next(get_db())
@@ -7,8 +7,30 @@ try:
     database = db.execute(text("SELECT current_database()")).scalar_one()
     print("DATABASE:", database)
 
-    if database != "smartdms_rebuild":
-        raise RuntimeError("SAFETY STOP: expected smartdms_rebuild")
+    # This script is strictly read-only. Allow the two known protected databases
+    # for schema inspection; this does not enable migrations or application writes.
+    allowed_databases = {"smartdms_test", "smartdms_rebuild"}
+    if database not in allowed_databases:
+        raise RuntimeError(
+            f"SAFETY STOP: database {database!r} is not in the read-only inspection allowlist"
+        )
+
+    print("\\n=== ALEMBIC REVISION ===")
+    has_version_table = db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1
+            FROM information_schema.tables
+            WHERE table_schema = 'public'
+              AND table_name = 'alembic_version'
+        )
+    """)).scalar_one()
+    if has_version_table:
+        revisions = db.execute(
+            text("SELECT version_num FROM public.alembic_version ORDER BY version_num")
+        ).scalars().all()
+        print("alembic_version:", ", ".join(revisions) if revisions else "<empty>")
+    else:
+        print("alembic_version: TABLE MISSING")
 
     print("\n=== COLUMNS ===")
     columns = db.execute(text("""
