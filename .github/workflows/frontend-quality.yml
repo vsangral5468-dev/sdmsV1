@@ -4,12 +4,14 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - integration/work-tasks-isolated-validation
       - feature/search-preview-download
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-quality.yml"
   pull_request:
     branches:
+      - integration/work-tasks-isolated-validation
       - feature/golden-dak-ingestion-search
     paths:
       - "frontend/**"
