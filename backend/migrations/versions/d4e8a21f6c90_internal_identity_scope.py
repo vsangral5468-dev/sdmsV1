@@ -1,6 +1,9 @@
-"""Add internal identity scope and sender-office support."""
+"""Add internal identity scope and sender-office support.
+
+The clean-install baseline already contains these nullable/defaulted fields.
+Guarded DDL keeps upgrades compatible with older partial schema snapshots.
+"""
 from alembic import op
-import sqlalchemy as sa
 
 revision = "d4e8a21f6c90"
 down_revision = "c9d7e4a12f60"
@@ -9,20 +12,16 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("contacts", sa.Column("identity_scope", sa.String(20), nullable=False, server_default="EXTERNAL"))
-    op.add_column("contacts", sa.Column("organization_unit_id", sa.Text(), nullable=True))
-    op.create_index("ix_contacts_identity_scope", "contacts", ["identity_scope"])
-    op.create_index("ix_contacts_organization_unit_id", "contacts", ["organization_unit_id"])
-    op.add_column("document_receipts", sa.Column("sender_identity_type", sa.String(20), nullable=True))
-    op.add_column("document_receipts", sa.Column("sender_unit_id", sa.Text(), nullable=True))
-    op.create_index("ix_document_receipts_sender_unit_id", "document_receipts", ["sender_unit_id"])
+    op.execute("ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS identity_scope varchar(20) NOT NULL DEFAULT 'EXTERNAL'")
+    op.execute("ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS organization_unit_id text")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_contacts_identity_scope ON public.contacts (identity_scope)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_contacts_organization_unit_id ON public.contacts (organization_unit_id)")
+    op.execute("ALTER TABLE public.document_receipts ADD COLUMN IF NOT EXISTS sender_identity_type varchar(20)")
+    op.execute("ALTER TABLE public.document_receipts ADD COLUMN IF NOT EXISTS sender_unit_id text")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_document_receipts_sender_unit_id ON public.document_receipts (sender_unit_id)")
 
 
 def downgrade() -> None:
-    op.drop_index("ix_document_receipts_sender_unit_id", table_name="document_receipts")
-    op.drop_column("document_receipts", "sender_unit_id")
-    op.drop_column("document_receipts", "sender_identity_type")
-    op.drop_index("ix_contacts_organization_unit_id", table_name="contacts")
-    op.drop_index("ix_contacts_identity_scope", table_name="contacts")
-    op.drop_column("contacts", "organization_unit_id")
-    op.drop_column("contacts", "identity_scope")
+    # These fields are part of the foundational operational schema and must
+    # not be removed when rolling back a later migration revision.
+    pass
