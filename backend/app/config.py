@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     task_writes_enabled: bool = False
     task_writes_database: str = "smartdms_test_clean"
     protected_database_names: set[str] = {"smartdms_rebuild", "smartdms_test"}
+    migrations_enabled: bool = False
+    migration_database_name: str = "smartdms_test_clean"
 
     # OpenSearch
     opensearch_host: str = "localhost"
