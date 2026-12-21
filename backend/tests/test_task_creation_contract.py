@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from uuid import uuid4
-from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
