@@ -10,7 +10,7 @@ function saveBlob(blob: Blob, name: string) { const url = URL.createObjectURL(bl
 export function NGHelpDesk({toast,onBack}:{toast:ToastFn;onBack:()=>void}) {
  const [rows,setRows]=useState<NGHelpDeskRecord[]>([]), [form,setForm]=useState<NGHelpDeskPayload>(fresh), [edit,setEdit]=useState<string|null>(null);
  const [from,setFrom]=useState(''), [to,setTo]=useState(''), [loading,setLoading]=useState(false), [saving,setSaving]=useState(false);
- const load=async()=>{setLoading(true);try{const r=await listNGHelpDesk({date_from:from||undefined,date_to:to||undefined});setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
+ const load=async()=>{try{const r=await listNGHelpDesk({date_from:from||undefined,date_to:to||undefined});setRows(r.items||[]);}catch(e){toast(e instanceof Error?e.message:'Unable to load records.','error');setRows([]);}finally{setLoading(false);}};
  useEffect(()=>{void load();},[from,to]);
  const change=(key:keyof NGHelpDeskPayload,value:string)=>setForm(v=>({...v,[key]:value}));
  const reset=()=>{setForm(fresh());setEdit(null);};
