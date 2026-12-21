@@ -135,7 +135,7 @@ def dispatch_lookups(
     assets = (
         db.execute(
             text("""
-        SELECT id::text AS id, registry_number, title
+        SELECT id::text AS id, original_filename AS title
         FROM public.document_assets
         ORDER BY id::text DESC
         LIMIT 200
