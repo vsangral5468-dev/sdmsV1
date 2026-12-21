@@ -515,7 +515,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       ] : [];
       case 'BLOCKED': return isAdmin
         ? (task.review_parked ? [{ action: 'resume_review', label: 'Resume review' }] : [])
-        : [{ action: 'start', label: 'Resume work' }];
+        : [{ action: 'resume', label: 'Resume work' }];
       case 'RETURNED': return [{ action: 'resubmit', label: 'Resume / resubmit' }];
       case 'APPROVED': return [{ action: 'close', label: 'Close task' }];
       default: return [];
