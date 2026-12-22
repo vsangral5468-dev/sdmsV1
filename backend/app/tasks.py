@@ -110,7 +110,7 @@ def _notify_admins(db: Session, task_id: UUID, kind: str, title: str, body: str,
                       SELECT 1 FROM public.user_roles ur
                       JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
                       WHERE ur.user_id = u.id
-                        AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                        AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
                   )
               )
             ON CONFLICT (dedupe_key) DO NOTHING
@@ -149,7 +149,7 @@ def _permission_codes(db: Session, user_id: UUID) -> set[str]:
                        JOIN public.app_roles r
                          ON r.id = ur.role_id AND r.is_active = TRUE
                        WHERE ur.user_id = u.id
-                         AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                         AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
                    ) AS has_admin_role
             FROM public.users u
             WHERE u.id = :user_id AND u.is_active = TRUE
@@ -231,7 +231,7 @@ def _is_admin_user(db: Session, user_id: UUID) -> bool:
                 FROM public.user_roles ur
                 JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
                 WHERE ur.user_id = :uid
-                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                  AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
             )
         """),
         {"uid": user_id},
