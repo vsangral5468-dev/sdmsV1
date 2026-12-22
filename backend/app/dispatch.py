@@ -12,6 +12,7 @@ audited to workflow_events. Guarded to smartdms_rebuild.
 
 import json
 import os
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -372,7 +373,137 @@ def create_dispatch(
         )
 
     now = datetime.now(UTC)
+    communication_type = db.execute(text("""
+        SELECT ct.type_name, ct.code
+        FROM public.communication_types ct
+        WHERE ct.id::text=:id
+    """), {"id": draft["communication_type_id"]}).mappings().first() if draft.get("communication_type_id") else None
+    communication_label = (communication_type.get("code") or communication_type.get("type_name") or "CORR") if communication_type else "CORR"
+    communication_prefix = re.sub(r"[^A-Z0-9]+", "-", str(communication_label).upper()).strip("-") or "CORR"
+    receipt_info = db.execute(text("""
+        SELECT dr.diary_received_date, dr.created_for_user_id, dr.letter_reference_number,
+               dm.mode_name AS received_mode
+        FROM public.document_receipts dr
+        LEFT JOIN public.delivery_modes dm ON dm.id::text=dr.delivery_mode_id::text
+        WHERE dr.id::text=:rid
+    """), {"rid": draft["source_receipt_id"]}).mappings().first() if draft.get("source_receipt_id") else None
     try:
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+            {"k": f"smartdms-communication:{communication_prefix}:{now.year}"},
+        )
+        last_communication = db.execute(text("""
+            SELECT MAX(NULLIF(regexp_replace(communication_number, '^.*/([0-9]+)
+            {"k": f"smartdms-dispatch:{prefix}:{now.year}"},
+        )
+
+        already = db.execute(
+            text(
+                "SELECT 1 FROM public.dispatches WHERE draft_id::text=:did AND draft_version_id::text=:vid LIMIT 1"
+            ),
+            {"did": payload.draft_id, "vid": payload.draft_version_id},
+        ).scalar()
+        if already:
+            raise HTTPException(
+                status_code=409,
+                detail="This draft version has already been dispatched. No duplicate dispatch was created.",
+            )
+
+        last = db.execute(
+            text("""
+            SELECT MAX(NULLIF(regexp_replace(dispatch_number, '^.*/([0-9]+)$', '\\1'), dispatch_number)::bigint)
+            FROM public.dispatches WHERE dispatch_number LIKE :pattern
+        """),
+            {"pattern": f"{prefix}/{now.year}/%"},
+        ).scalar()
+        number = f"{prefix}/{now.year}/{int(last or 0) + 1:06d}"
+
+        row = (
+            db.execute(
+                text("""
+            INSERT INTO public.dispatches
+            (dispatch_number, draft_id, draft_version_id, issued_asset_id, dispatch_mode,
+             dispatched_by_user_id, dispatched_at, delivery_mode_id, dispatch_status,
+             delivery_reference, delivery_status, delivery_remarks, created_at,
+             communication_number, communication_date, received_mode, received_date,
+             assigned_to_user_id, disposed_by_user_id, disposed_date, previous_reference_no)
+            VALUES (:number, :did, :vid, :asset, :mode,
+                    :uid, :at, :dmid, 'DISPATCHED',
+                    :ref, 'PENDING', :remarks, :at,
+                    :communication_number, :communication_date, :received_mode, :received_date,
+                    :assigned_to_user_id, :disposed_by_user_id, :disposed_date, :previous_reference_no)
+            RETURNING id, dispatch_number, dispatch_mode, dispatch_status, dispatched_at, communication_number
+        """),
+                {
+                    "number": number,
+                    "did": payload.draft_id,
+                    "vid": payload.draft_version_id,
+                    "asset": payload.issued_asset_id,
+                    "mode": payload.dispatch_mode,
+                    "uid": str(user.id),
+                    "at": now,
+                    "dmid": payload.delivery_mode_id,
+                    "ref": payload.delivery_reference,
+                    "remarks": payload.delivery_remarks,
+                    "communication_number": communication_number,
+                    "communication_date": now.date(),
+                    "received_mode": receipt_info["received_mode"] if receipt_info else None,
+                    "received_date": receipt_info["diary_received_date"] if receipt_info else None,
+                    "assigned_to_user_id": receipt_info["created_for_user_id"] if receipt_info else None,
+                    "disposed_by_user_id": str(user.id),
+                    "disposed_date": now.date(),
+                    "previous_reference_no": (receipt_info["letter_reference_number"] if receipt_info else draft.get("reference_number")),
+                },
+            )
+            .mappings()
+            .one()
+        )
+        dispatch_id = str(row["id"])
+
+        for r in payload.recipients:
+            db.execute(
+                text("""
+                INSERT INTO public.dispatch_recipients
+                (dispatch_id, recipient_name_snapshot, recipient_address_snapshot,
+                 delivery_mode, tracking_number, delivery_status)
+                VALUES (:did, :name, :addr, :mode, :tracking, 'PENDING')
+            """),
+                {
+                    "did": dispatch_id,
+                    "name": r.recipient_name_snapshot,
+                    "addr": r.recipient_address_snapshot,
+                    "mode": r.delivery_mode,
+                    "tracking": r.tracking_number,
+                },
+            )
+
+        db.execute(
+            text("UPDATE public.drafts SET draft_status='ISSUED' WHERE id::text=:did"),
+            {"did": payload.draft_id},
+        )
+        _audit(db, dispatch_id, "DRAFT_DISPATCHED", str(user.id), dict(row))
+        db.commit()
+        return {**dict(row), "recipient_count": len(payload.recipients)}
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Dispatch rejected: a duplicate or invalid reference exists.",
+        )
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="Dispatch could not be saved. No partial dispatch was committed.",
+        )
+, '\\1'), communication_number)::bigint)
+            FROM public.dispatches
+            WHERE communication_number LIKE :pattern
+        """), {"pattern": f"{communication_prefix}/{now.year}/%"}).scalar()
+        communication_number = f"{communication_prefix}/{now.year}/{int(last_communication or 0) + 1:06d}"
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
             {"k": f"smartdms-dispatch:{prefix}:{now.year}"},
