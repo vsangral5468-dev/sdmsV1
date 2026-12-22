@@ -257,14 +257,6 @@ def create_note(
         raise HTTPException(status_code=404, detail="Office file not found")
     if payload.note_type.strip().upper() != "YELLOW":
         raise HTTPException(status_code=422, detail="New notes must start as Yellow Notes. Green Notes are created only by confirmation.")
-    active_type = db.execute(text("""
-        SELECT 1 FROM public.note_types
-        WHERE lower(type_name)='yellow' AND is_active=true
-        LIMIT 1
-    """)).scalar()
-    if not active_type:
-        raise HTTPException(status_code=422, detail="Yellow note type is not configured in Master Data.")
-
     try:
         # Auto-number per file, serialized by an advisory lock on the file.
         db.execute(
