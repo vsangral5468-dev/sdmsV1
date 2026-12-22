@@ -276,7 +276,8 @@ export function Dispatch({ toast }: Props) {
             <td>{r.delivery_reference || ""}</td>
             <td>{r.previous_reference_no || ""}</td>
             <td><div style={{display:"flex",gap:"0.4rem"}}>
-              <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Edit / Remarks</button>
+              <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Edit</button>
+              <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Add / Edit Remarks</button>
               <button className="dak-btn" type="button" onClick={() => void removeRegisterEntry(r)}>Delete</button>
             </div></td>
           </tr>)}</tbody>
