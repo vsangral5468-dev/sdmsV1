@@ -17,7 +17,6 @@ from app.current_user import get_current_user
 from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/contacts", tags=["Contacts"])
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 OPTIONAL_STRING_FIELDS = (
     "contact_rank",
