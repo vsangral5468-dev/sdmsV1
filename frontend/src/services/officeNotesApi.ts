@@ -15,6 +15,28 @@ export type Note = {
   version_number?: number | null;
   is_finalized?: boolean;
   change_summary?: string | null;
+  attachments?: NoteAttachment[];
+};
+
+export type NoteAttachment = {
+  id: string;
+  document_asset_id: string;
+  original_filename: string;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+  description?: string | null;
+  attachment_role?: string | null;
+  version_number?: number | null;
+};
+
+export type NoteVersion = {
+  id: string;
+  version_number: number;
+  content_plain_text?: string | null;
+  content_html?: string | null;
+  created_at?: string | null;
+  change_summary?: string | null;
+  is_finalized: boolean;
 };
 
 export type NoteList = { items: Note[]; count: number };
@@ -83,4 +105,43 @@ export function sendNote(noteId: string): Promise<Note> {
 
 export function confirmNote(noteId: string): Promise<Note> {
   return request<Note>(`/api/office-notes/${encodeURIComponent(noteId)}/confirm`, { method: "POST" });
+}
+
+export function listNoteVersions(noteId: string): Promise<{ items: NoteVersion[]; count: number }> {
+  return request(`/api/office-notes/${encodeURIComponent(noteId)}/versions`);
+}
+
+export async function uploadNoteAttachment(noteId: string, file: File): Promise<{ id: string; status?: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("context_type", "OFFICE_NOTE");
+  form.append("context_id", noteId);
+  form.append("retention_type", "PERM");
+  form.append("index_in_search", "true");
+  const response = await fetch(`${API_BASE_URL}/api/ingestion/upload-and-index`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${getToken()}` },
+    body: form,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : `Attachment upload failed (HTTP ${response.status}).`);
+  }
+  return response.json();
+}
+
+export async function downloadNoteAttachment(assetId: string, filename: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/ingestion/files/${encodeURIComponent(assetId)}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!response.ok) throw new Error(`Attachment download failed (HTTP ${response.status}).`);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
