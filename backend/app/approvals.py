@@ -1,12 +1,9 @@
-"""Draft approval API for the existing SmartDMS schema.
+"""Single-stage Admin approval API for outgoing draft versions.
 
-Approval routes live in the FLAT approval_routes table: one row per step, steps
-grouped by route_name and ordered by step_number. Submitting a draft matches a
-route by draft_nature and creates draft_approvals rows in step order. Approving
-every step moves the draft to APPROVED; any rejection moves it to REJECTED.
-
-Safety: guarded to smartdms_rebuild. Steps are decided strictly in sequence and
-every decision is audited. This module never invents routes, posts or approvers.
+Each submission creates one Admin decision record for the current version.
+Approve finalizes that version and registers the correspondence; Return reopens
+the draft for a new version; Reject preserves the rejected version and history.
+Database access is restricted to the explicitly configured, unprotected database.
 """
 
 import json
@@ -17,7 +14,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import get_db
@@ -26,7 +22,6 @@ from app.database_safety import require_configured_database
 
 router = APIRouter(prefix="/api/approvals", tags=["Draft Approvals"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 
 class ApprovalDecision(BaseModel):
