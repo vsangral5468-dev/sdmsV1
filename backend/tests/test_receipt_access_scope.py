@@ -22,8 +22,8 @@ class FakeDB:
 
     def execute(self, statement, params=None):
         sql = str(statement)
-        if "SELECT role FROM public.users" in sql:
-            return FakeResult(self.role)
+        if "SELECT EXISTS (" in sql:
+            return FakeResult(str(self.role or "").lower() in {"admin", "system_admin", "super_admin"})
         if "FROM public.document_receipts r" in sql:
             return FakeResult(1 if self.accessible else None)
         raise AssertionError(f"Unexpected SQL in receipt access test: {sql}")
