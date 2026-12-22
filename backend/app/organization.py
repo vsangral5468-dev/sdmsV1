@@ -16,10 +16,10 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/organization", tags=["Organization"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 ASSIGNMENT_TYPES = {"PRIMARY", "ADDITIONAL", "TEMPORARY", "ACTING"}
 
 
@@ -59,12 +59,8 @@ class AssignmentCreate(BaseModel):
 
 
 def _guard_database(db: Session) -> None:
-    name = db.execute(text("SELECT current_database()")).scalar_one()
-    if name != EXPECTED_DATABASE:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Safety guard: expected {EXPECTED_DATABASE}; configured database is {name}. No organization operation performed.",
-        )
+    require_configured_database(db, "organization operation")
+
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
