@@ -128,6 +128,7 @@ export type DispatchRegisterUpdate = {
   assigned_to_user_id?: string | null;
   disposed_by_user_id?: string | null;
   disposed_date?: string | null;
+  reference_no?: string | null;
   previous_reference_no?: string | null;
   remarks?: string | null;
 };
