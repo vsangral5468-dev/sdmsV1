@@ -492,7 +492,7 @@ def create_draft(
         if not source_receipt_id or not valid_receipt:
             raise HTTPException(422, "Select a registered DAK belonging to this Office File.")
     if draft_origin_type == "TASK_RELATED":
-        valid_task = db.execute(text("SELECT 1 FROM public.work_tasks WHERE id::text=:tid AND office_file_id::text=:fid AND status IS NOT NULL"), {"tid": work_task_id or "", "fid": office_file_id}).scalar()
+        valid_task = db.execute(text("SELECT 1 FROM public.work_tasks WHERE id::text=:tid AND office_file_id::text=:fid"), {"tid": work_task_id or "", "fid": office_file_id}).scalar()
         if not valid_task:
             raise HTTPException(422, "Select an approved Work Task belonging to this Office File.")
     if draft_origin_type != "DAK_REPLY":
