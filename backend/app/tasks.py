@@ -102,21 +102,10 @@ def _notify_admins(db: Session, task_id: UUID, kind: str, title: str, body: str,
     )
 
 
-def _permission_codes(db: Session, user_id: UUID) -> set[str]:
-    """Fetch permissions based on the simple 'role' column in the users table."""
-    # 1. Get the user's role directly from the users table
-    user_role = db.execute(
-        text("""
-        SELECT role FROM public.users WHERE id = :user_id AND is_active = TRUE
-    """),
-        {"user_id": user_id},
-    ).scalar_one_or_none()
-
-    if not user_role:
-        return set()
-
-    # 2. Define permissions based on the role (Admin gets all, Employee gets restricted)
-    if user_role.strip().lower() in {"admin", "system_admin", "super_admin"}:
+def _permissions_for_role(user_role: str | None, has_admin_role: bool = False) -> set[str]:
+    """Resolve task permissions consistently for legacy and RBAC Admin assignments."""
+    normalized_role = (user_role or "").strip().lower()
+    if has_admin_role or normalized_role in {"admin", "system_admin", "super_admin"}:
         return {
             "tasks.read_all",
             "tasks.assign",
@@ -128,9 +117,31 @@ def _permission_codes(db: Session, user_id: UUID) -> set[str]:
             "dak.read",
             "dak.mark",
         }
-    else:
-        # Regular users (Parveen)
-        return {"tasks.read_own", "tasks.update_own", "tasks.notes.create", "dak.read"}
+    if not normalized_role:
+        return set()
+    return {"tasks.read_own", "tasks.update_own", "tasks.notes.create", "dak.read"}
+
+
+def _permission_codes(db: Session, user_id: UUID) -> set[str]:
+    row = db.execute(
+        text("""
+            SELECT u.role,
+                   EXISTS (
+                       SELECT 1
+                       FROM public.user_roles ur
+                       JOIN public.app_roles r
+                         ON r.id = ur.role_id AND r.is_active = TRUE
+                       WHERE ur.user_id = u.id
+                         AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                   ) AS has_admin_role
+            FROM public.users u
+            WHERE u.id = :user_id AND u.is_active = TRUE
+        """),
+        {"user_id": user_id},
+    ).mappings().first()
+    if not row:
+        return set()
+    return _permissions_for_role(row["role"], bool(row["has_admin_role"]))
 
 
 def _task_or_404(db: Session, task_id: UUID):
@@ -964,7 +975,12 @@ def change_task_status(
 
     now = datetime.now(UTC)
     submitted_at = now if action in ("submit",) else task["submitted_at"]
-    reviewed_at = now if action in ("return", "approve", "reject") else task["reviewed_at"]
+    # A returned task is entering a fresh correction cycle; clear the previous review timestamp.
+    reviewed_at = (
+        None if action == "resubmit"
+        else now if action in ("return", "approve", "reject")
+        else task["reviewed_at"]
+    )
     closed_at = now if action == "close" else task["closed_at"]
 
     try:
