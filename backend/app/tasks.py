@@ -94,7 +94,9 @@ def _notify_admins(db: Session, task_id: UUID, kind: str, title: str, body: str,
             SELECT gen_random_uuid(), u.id, :task_id, :kind, :title, :body,
                    'admin:' || u.id::text || ':' || :dedupe_key, now(), now()
             FROM public.users u
-            WHERE u.is_active = TRUE AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+            WHERE u.is_active = TRUE
+              AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+              AND u.id <> (SELECT assigned_to_user_id FROM public.work_tasks WHERE id = :task_id)
             ON CONFLICT (dedupe_key) DO NOTHING
         """),
         {"task_id": task_id, "kind": kind, "title": title, "body": body, "dedupe_key": dedupe_key},
@@ -720,10 +722,12 @@ def add_task_note(
     permissions = _permission_codes(db, user.id)
     _require_access(task, user.id, permissions)
     _ensure_task_writes_enabled(db)
-    if "tasks.review" in permissions:
+    # An Admin assigned to their own task works as the assignee and may add
+    # ordinary task progress notes. Admin-only private notes remain separate.
+    if str(task["assigned_to_user_id"]) != str(user.id) and "tasks.review" in permissions:
         raise HTTPException(
             status_code=403,
-            detail="Admins must use the private admin-notes area for personal notes",
+            detail="Admins may add employee-work notes only when assigned to this task",
         )
 
     if task["status"] in ("APPROVED", "CLOSED", "REJECTED"):
@@ -935,8 +939,11 @@ def change_task_status(
         raise HTTPException(
             status_code=403, detail="Only the assigned employee may perform this action"
         )
-    if action in ("return", "approve", "reject") and actor_id == assignee_id and not is_admin:
-        raise HTTPException(status_code=403, detail="Self-review is not allowed for employees")
+    if action in ("return", "approve", "reject") and actor_id == assignee_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Self-review is not allowed. A different authorised Admin must review this submission.",
+        )
     if action in ("park", "resume_review") and not is_admin:
         raise HTTPException(status_code=403, detail="Only an admin may park or resume review")
     if current == "BLOCKED":
