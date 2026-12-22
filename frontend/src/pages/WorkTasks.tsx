@@ -67,7 +67,8 @@ type TaskAttachment = {
   file_size_bytes?: number;
   created_at?: string;
   retention_type?: string;
-  attachment_category?: 'ADMIN_TASK' | 'EMPLOYEE_WORK' | string;
+  attachment_category?: 'ADMIN_TASK' | 'EMPLOYEE_WORK' | 'FINAL_SUBMISSION' | 'LEGACY' | string;
+  uploaded_by_username?: string;
   open_path?: string;
 };
 type AdminPrivateNote = {
@@ -827,10 +828,10 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                 {availableActions(taskDetail ?? selectedTask).some(item => item.action === 'submit') && <div className="task-submission-picker">
                   <b>Supporting attachments for this submission</b>
                   <small>Select the task files that should be frozen into this submission record. {((taskDetail ?? selectedTask).requires_evidence) ? 'At least one is required.' : 'Optional unless evidence is required.'}</small>
-                  {taskAttachments.length === 0 ? <p className="field-help">Upload working documents below first, then select them here.</p> : taskAttachments.map(file => <label key={file.id} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {taskAttachments.length === 0 ? <p className="field-help">Upload working documents below first, then select them here.</p> : taskAttachments.filter(file => file.uploaded_by_username === user.username).map(file => <label key={file.id} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <input type="checkbox" checked={submissionAttachmentIds.includes(file.id)} onChange={event => setSubmissionAttachmentIds(current => event.target.checked ? [...current, file.id] : current.filter(id => id !== file.id))} />
                     {file.original_filename || file.document_asset_id} · {(file.attachment_category || 'TASK_ATTACHMENT').replaceAll('_', ' ')}
-                  </label>)}
+                  </label>)}}
                 </div>}
                 <div className="form-actions">
                   {availableActions(taskDetail ?? selectedTask).map(item => <button key={item.action} className={`button ${item.tone === 'primary' ? 'primary' : 'secondary'}`} type="button" disabled={actionBusy} onClick={() => void changeStatus(item.action)}>{actionBusy ? 'Updating…' : item.label}</button>)}
