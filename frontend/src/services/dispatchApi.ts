@@ -64,6 +64,7 @@ export type DispatchRow = {
   subject?: string | null;
   file_number?: string | null;
   file_title?: string | null;
+  file_name_snapshot?: string | null;
   diary_number?: string | null;
   diary_received_date?: string | null;
 };
