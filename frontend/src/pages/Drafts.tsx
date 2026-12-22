@@ -341,7 +341,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </select>
               <label className="block text-sm font-medium text-gray-700 mt-3 mb-1">Step 2 — Select Office File *</label>
               <input type="text" disabled={!sectionId} placeholder={sectionId ? "Search this section's files by number or title..." : "Select a section first"} onChange={e => searchOfficeFiles(e.target.value, sectionId)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2 disabled:bg-gray-100" />
-              <select required disabled={!sectionId} value={officeFileId} onChange={e => { const nextFileId = e.target.value; setOfficeFileId(nextFileId); setSourceReceiptId(""); setLinkedWorkTaskId(""); void loadTasksForFile(nextFileId); if (originType === "DAK_REPLY" && nextFileId) void searchDakReceipts("", nextFileId); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
+              <select required disabled={!sectionId} value={officeFileId} onChange={e => { const nextFileId = e.target.value; setOfficeFileId(nextFileId); setSourceReceiptId(""); setLinkedWorkTaskId(""); void loadTasksForFile(nextFileId); if ((originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && nextFileId) void searchDakReceipts("", nextFileId); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
                 <option value="">{sectionId ? "— Select Office File —" : "— Select Section First —"}</option>
                 {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
               </select>
