@@ -40,6 +40,7 @@ class TaskCreate(BaseModel):
     task_issued_by_contact_id: str = Field(min_length=1, max_length=100)
     priority: Priority = "NORMAL"
     due_at: datetime | None = None
+    requires_evidence: bool = False
 
 
 class NoteCreate(BaseModel):
@@ -64,6 +65,12 @@ class StatusChange(BaseModel):
     ]
     reason: str | None = Field(default=None, max_length=4000)
     completion_remarks: str | None = Field(default=None, max_length=10000)
+    submission_attachment_ids: list[UUID] = Field(default_factory=list, max_length=100)
+
+
+class TaskReassign(BaseModel):
+    assigned_to_user_id: UUID
+    reason: str = Field(min_length=1, max_length=4000)
 
 
 class AdminPrivateNoteCreate(BaseModel):
@@ -96,7 +103,15 @@ def _notify_admins(db: Session, task_id: UUID, kind: str, title: str, body: str,
                    'admin:' || u.id::text || ':' || :dedupe_key, now(), now()
             FROM public.users u
             WHERE u.is_active = TRUE
-              AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+              AND (
+                  lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+                  OR EXISTS (
+                      SELECT 1 FROM public.user_roles ur
+                      JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                      WHERE ur.user_id = u.id
+                        AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                  )
+              )
             ON CONFLICT (dedupe_key) DO NOTHING
         """),
         {"task_id": task_id, "kind": kind, "title": title, "body": body, "dedupe_key": dedupe_key},
@@ -156,7 +171,8 @@ def _task_or_404(db: Session, task_id: UUID):
                COALESCE(issuer.identity_scope, 'EXTERNAL') AS task_issued_by_identity_scope,
                t.receipt_id, t.title, t.instructions, t.priority, t.status,
                t.assigned_to_user_id, t.assigned_by_user_id, t.created_by_user_id, t.due_at,
-               t.submitted_at, t.reviewed_at, t.closed_at, t.created_at, t.updated_at, t.row_version
+               t.submitted_at, t.reviewed_at, t.closed_at, t.requires_evidence,
+               t.created_at, t.updated_at, t.row_version
         FROM public.work_tasks t
         LEFT JOIN public.office_files f ON f.id::text = t.office_file_id::text
         LEFT JOIN public.contacts issuer ON issuer.id::text = t.task_issued_by_contact_id::text
@@ -355,12 +371,12 @@ def assign_task(
                 (office_file_id, task_issued_by_contact_id, receipt_id,
                  title, instructions, priority, status,
                  assigned_to_user_id, assigned_by_user_id, created_by_user_id,
-                 due_at, created_at, updated_at, row_version)
+                 due_at, requires_evidence, created_at, updated_at, row_version)
             VALUES
                 (:office_file_id, :issuer_contact_id, :receipt_id,
                  :title, :instructions, :priority, 'ASSIGNED',
                  :assigned_to, :assigned_by, :created_by,
-                 :due_at, now(), now(), 1)
+                 :due_at, :requires_evidence, now(), now(), 1)
             RETURNING id
         """),
             {
@@ -374,6 +390,7 @@ def assign_task(
                 "assigned_by": user.id,
                 "created_by": user.id,
                 "due_at": due_at,
+                "requires_evidence": payload.requires_evidence,
             },
         ).scalar_one()
 
@@ -685,6 +702,37 @@ def get_task(
     )
     task["notes"] = [dict(row) for row in notes]
     task["events"] = [dict(row) for row in events]
+    submissions = db.execute(
+        text("""
+            SELECT s.id, s.submission_number, s.submitted_by_user_id,
+                   u.username AS submitted_by_username, s.completion_remarks,
+                   s.created_at, s.reviewed_by_user_id, reviewer.username AS reviewer_username,
+                   s.review_action, s.review_reason, s.reviewed_at,
+                   COALESCE(
+                       jsonb_agg(
+                           jsonb_build_object(
+                               'task_attachment_id', ta.id,
+                               'document_asset_id', ta.document_asset_id,
+                               'original_filename', cd.original_filename,
+                               'mime_type', cd.mime_type,
+                               'file_size_bytes', cd.file_size_bytes
+                           ) ORDER BY ta.created_at, ta.id
+                       ) FILTER (WHERE ta.id IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS attachments
+            FROM public.work_task_submissions s
+            JOIN public.users u ON u.id = s.submitted_by_user_id
+            LEFT JOIN public.users reviewer ON reviewer.id = s.reviewed_by_user_id
+            LEFT JOIN public.work_task_submission_files sf ON sf.submission_id = s.id
+            LEFT JOIN public.task_attachments ta ON ta.id = sf.task_attachment_id
+            LEFT JOIN public.central_documents cd ON cd.id::text = ta.document_asset_id::text
+            WHERE s.task_id = :task_id
+            GROUP BY s.id, u.username, reviewer.username
+            ORDER BY s.submission_number
+        """),
+        {"task_id": task_id},
+    ).mappings().all()
+    task["submissions"] = [dict(row) for row in submissions]
     task["review_parked"] = bool(
         "tasks.review" in permissions
         and task["status"] == "BLOCKED"
@@ -890,19 +938,11 @@ def list_task_attachments(
         SELECT ta.id, ta.document_asset_id,
                cd.original_filename, cd.mime_type, cd.file_size_bytes,
                cd.created_at, cd.retention_type, COALESCE(cd.index_in_search, TRUE) AS index_in_search,
-               CASE
-                   WHEN upper(COALESCE(cd.context_type, '')) = 'TASK_NOTE'
-                     OR cd.uploaded_by_user_id = t.assigned_to_user_id
-                       THEN 'EMPLOYEE_WORK'
-                   WHEN lower(COALESCE(u.role, '')) IN ('admin', 'system_admin', 'super_admin')
-                       THEN 'ADMIN_TASK'
-                   ELSE 'EMPLOYEE_WORK'
-               END AS attachment_category,
+               ta.attachment_category,
                ('/api/ingestion/files/' || ta.document_asset_id::text) AS open_path
         FROM public.task_attachments ta
         JOIN public.central_documents cd ON cd.id::text = ta.document_asset_id::text
         JOIN public.work_tasks t ON t.id = ta.task_id
-        LEFT JOIN public.users u ON u.id = cd.uploaded_by_user_id
         WHERE ta.task_id::text = :task_id
         ORDER BY ta.created_at, ta.id
         """),
@@ -987,6 +1027,23 @@ def change_task_status(
         raise HTTPException(
             status_code=422, detail="Completion remarks are required when submitting work"
         )
+    if action != "submit" and payload.submission_attachment_ids:
+        raise HTTPException(status_code=422, detail="Submission attachments are only accepted with submit action")
+    if action == "submit":
+        if task.get("requires_evidence") and not payload.submission_attachment_ids:
+            raise HTTPException(status_code=422, detail="Supporting evidence is required for this task")
+        if len(set(payload.submission_attachment_ids)) != len(payload.submission_attachment_ids):
+            raise HTTPException(status_code=422, detail="Duplicate submission attachment IDs are not allowed")
+        if payload.submission_attachment_ids:
+            valid_ids = db.execute(
+                text("""
+                    SELECT id FROM public.task_attachments
+                    WHERE task_id = :task_id AND id = ANY(:attachment_ids)
+                """),
+                {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
+            ).scalars().all()
+            if len(valid_ids) != len(payload.submission_attachment_ids):
+                raise HTTPException(status_code=422, detail="Every submitted attachment must already belong to this task")
 
     now = datetime.now(UTC)
     submitted_at = now if action in ("submit",) else task["submitted_at"]
@@ -1032,6 +1089,37 @@ def change_task_status(
                 status_code=409, detail="Task changed concurrently; reload and retry"
             )
         if action == "submit":
+            submission = db.execute(
+                text("""
+                    INSERT INTO public.work_task_submissions
+                        (task_id, submission_number, submitted_by_user_id, completion_remarks, created_at)
+                    VALUES (
+                        :task_id,
+                        COALESCE((SELECT MAX(submission_number) + 1 FROM public.work_task_submissions WHERE task_id = :task_id), 1),
+                        :actor_id, :remarks, now()
+                    )
+                    RETURNING id
+                """),
+                {"task_id": task_id, "actor_id": user.id, "remarks": payload.completion_remarks.strip()},
+            ).scalar_one()
+            db.execute(
+                text("""
+                    INSERT INTO public.work_task_submission_files (submission_id, task_attachment_id)
+                    SELECT :submission_id, ta.id
+                    FROM public.task_attachments ta
+                    WHERE ta.task_id = :task_id AND ta.id = ANY(:attachment_ids)
+                """),
+                {"submission_id": submission, "task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
+            )
+            if payload.submission_attachment_ids:
+                db.execute(
+                    text("""
+                        UPDATE public.task_attachments
+                        SET attachment_category = 'FINAL_SUBMISSION'
+                        WHERE task_id = :task_id AND id = ANY(:attachment_ids)
+                    """),
+                    {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
+                )
             db.execute(
                 text("""
                     INSERT INTO public.work_task_notes
@@ -1042,6 +1130,27 @@ def change_task_status(
                     "task_id": task_id,
                     "actor_id": user.id,
                     "note_text": payload.completion_remarks.strip(),
+                },
+            )
+        if action in ("return", "approve", "reject"):
+            db.execute(
+                text("""
+                    UPDATE public.work_task_submissions
+                    SET reviewed_by_user_id = :reviewer_id,
+                        review_action = :review_action,
+                        review_reason = :reason,
+                        reviewed_at = now()
+                    WHERE id = (
+                        SELECT id FROM public.work_task_submissions
+                        WHERE task_id = :task_id
+                        ORDER BY submission_number DESC LIMIT 1
+                    )
+                """),
+                {
+                    "reviewer_id": user.id,
+                    "review_action": {"return": "RETURNED", "approve": "APPROVED", "reject": "REJECTED"}[action],
+                    "reason": payload.reason,
+                    "task_id": task_id,
                 },
             )
         db.execute(
