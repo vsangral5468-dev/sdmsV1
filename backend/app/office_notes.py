@@ -31,7 +31,7 @@ class NoteCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     office_file_id: str
     note_type: str = Field(min_length=1, max_length=100)
-    note_title: str | None = Field(default=None, max_length=500)
+    note_title: str | None = Field(default=None, max_length=300)
     content: str = Field(min_length=1)
     change_summary: str | None = None
 
