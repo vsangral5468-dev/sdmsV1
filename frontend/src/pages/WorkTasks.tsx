@@ -254,7 +254,9 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   // Resolve the signed-in Admin from the active-user list used by the assignment form.
   const currentUserId = users.find(item => item.username === user.username)?.id;
   const isAdmin = Boolean(
-    (user as UserInfo & { role?: string; roles?: string[] }).role?.toLowerCase() === 'admin' ||
+    ['admin', 'system_admin', 'super_admin'].includes(
+      ((user as UserInfo & { role?: string; roles?: string[] }).role ?? '').toLowerCase()
+    ) ||
     (user as UserInfo & { roles?: string[] }).roles?.some(role =>
       ['SYSTEM_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(role.toUpperCase())
     )
