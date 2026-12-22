@@ -156,10 +156,15 @@ def dispatch_lookups(
         .all()
     )
 
+    users = db.execute(text("""
+        SELECT id::text AS id, display_name
+        FROM public.users WHERE is_active=true ORDER BY display_name
+    """)).mappings().all()
     return {
         "approved_drafts": [dict(r) for r in drafts],
         "dispatch_modes": [dict(r) for r in modes],
         "assets": [dict(r) for r in assets],
+        "users": [dict(r) for r in users],
     }
 
 
@@ -181,6 +186,7 @@ def list_dispatches(
                dp.assigned_to_user_id, dp.disposed_by_user_id, dp.disposed_date,
                dp.previous_reference_no, dp.delivery_remarks AS remarks,
                d.draft_number, d.draft_title, d.subject,
+               au.display_name AS assigned_to_name, du.display_name AS disposed_by_name,
                ct.type_name AS communication_type_name,
                f.file_number, f.file_title,
                r.diary_number, r.diary_received_date,
