@@ -334,9 +334,9 @@ def decide_approval(
         )
 
     decision = payload.decision.upper()
-    if decision not in ("APPROVED", "REJECTED"):
+    if decision not in ("APPROVED", "RETURNED", "REJECTED"):
         raise HTTPException(
-            status_code=422, detail="Decision must be APPROVED or REJECTED."
+            status_code=422, detail="Decision must be APPROVED, RETURNED or REJECTED."
         )
 
     now = datetime.now(UTC)
@@ -375,11 +375,31 @@ def decide_approval(
                 {"did": approval["draft_id"]},
             ).scalar()
 
-            final_status = "REJECTED" if any_rejected > 0 else "APPROVED"
+            any_returned = db.execute(
+                text("""
+                SELECT COUNT(*) FROM public.draft_approvals
+                WHERE draft_id=:did AND approval_status='RETURNED'
+            """),
+                {"did": approval["draft_id"]},
+            ).scalar()
+            final_status = "REJECTED" if any_rejected > 0 else ("WORKING" if any_returned > 0 else "APPROVED")
             db.execute(
-                text("UPDATE public.drafts SET draft_status=:status WHERE id=:did"),
-                {"status": final_status, "did": approval["draft_id"]},
+                text("UPDATE public.drafts SET draft_status=:status, updated_at=:at WHERE id::text=:did"),
+                {"status": final_status, "at": now, "did": approval["draft_id"]},
             )
+            db.execute(text("""
+                UPDATE public.draft_versions
+                SET version_status=:version_status,
+                    is_immutable=:immutable,
+                    approved_at=CASE WHEN :approved THEN :at ELSE NULL END
+                WHERE id::text=:vid
+            """), {
+                "version_status": "APPROVED" if final_status == "APPROVED" else ("RETURNED" if final_status == "WORKING" else "REJECTED"),
+                "immutable": final_status != "WORKING",
+                "approved": final_status == "APPROVED",
+                "at": now,
+                "vid": approval["draft_version_id"],
+            })
             _audit(
                 db,
                 approval["draft_id"],
