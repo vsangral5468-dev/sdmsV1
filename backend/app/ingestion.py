@@ -54,7 +54,7 @@ def _is_admin_user(db: Session, user) -> bool:
                 SELECT 1 FROM public.user_roles ur
                 JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
                 WHERE ur.user_id = :uid
-                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                  AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
             )
         """),
         {"uid": user.id},
