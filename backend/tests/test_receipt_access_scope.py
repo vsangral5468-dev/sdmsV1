@@ -14,6 +14,9 @@ class FakeResult:
     def scalar(self):
         return self.value
 
+    def scalar_one(self):
+        return self.value
+
 
 class FakeDB:
     def __init__(self, role, accessible=False):
