@@ -490,7 +490,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 3 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
-                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if ((next === "DAK_REPLY" || next === "TASK_CORRESPONDENCE" || next === "OTHER_FILE_CORRESPONDENCE") && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); setReferenceNumber(""); if ((next === "DAK_REPLY" || next === "TASK_CORRESPONDENCE" || next === "OTHER_FILE_CORRESPONDENCE") && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
                     <option value="DAK_REPLY">Reply to Registered Correspondence</option>
                     <option value="TASK_CORRESPONDENCE">Task-Related Correspondence</option>
                     <option value="FILE_CORRESPONDENCE">New Correspondence on Office File</option>
@@ -514,6 +514,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                   <option value="">{officeFileId ? "— Select registered DAK —" : "— Select Office File First —"}</option>
                   {dakReceipts.map(r => <option key={r.id} value={r.id}>{r.diary_number} — {r.subject || ""}</option>)}
                 </select>
+              </div>}
+              {originType === "OTHER_FILE_CORRESPONDENCE" && <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Related Reference No. (Optional)</label>
+                <input value={referenceNumber} onChange={e => setReferenceNumber(e.target.value)}
+                  maxLength={250} placeholder="Enter an external or previous correspondence reference"
+                  className="w-full border border-gray-300 rounded px-3 py-2" />
               </div>}
               {originType === "TASK_CORRESPONDENCE" && <div className="mt-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Related Work Task *</label>
