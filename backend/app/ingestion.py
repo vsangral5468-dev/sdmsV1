@@ -81,9 +81,15 @@ def _task_context(db: Session, task_id: str, user) -> dict:
     return dict(task)
 
 
-def _ensure_task_accepts_upload(task: dict) -> None:
-    if str(task.get("status") or "").upper() in {"APPROVED", "CLOSED", "REJECTED"}:
+def _ensure_task_accepts_upload(task: dict, db: Session, user) -> None:
+    status = str(task.get("status") or "").upper()
+    if status in {"APPROVED", "CLOSED", "REJECTED"}:
         raise HTTPException(status_code=409, detail="Task is finalized; new attachments are not accepted.")
+    if status == "SUBMITTED" and not _is_admin_user(db, user):
+        raise HTTPException(
+            status_code=409,
+            detail="The task is under review; employee uploads are paused until the task is returned.",
+        )
 
 
 def _resolve_document_classification(db: Session, receipt_id: str | None, section_id: str | None) -> dict:
@@ -353,7 +359,7 @@ async def upload_and_index(
         except (ValueError, TypeError):
             raise HTTPException(status_code=422, detail="TASK context_id must be a valid task UUID.") from None
         task = _task_context(db, normalized_context_id, user)
-        _ensure_task_accepts_upload(task)
+        _ensure_task_accepts_upload(task, db, user)
         task_id_for_attachment = normalized_context_id
         receipt_id_for_attachment = str(task["receipt_id"]) if task.get("receipt_id") else None
         office_file_id = str(task["office_file_id"]) if task.get("office_file_id") else None
@@ -374,7 +380,7 @@ async def upload_and_index(
             raise HTTPException(status_code=404, detail="Task note not found.")
         task_id_for_attachment = str(note["task_id"])
         task = _task_context(db, task_id_for_attachment, user)
-        _ensure_task_accepts_upload(task)
+        _ensure_task_accepts_upload(task, db, user)
         note_id_for_attachment = normalized_context_id
         receipt_id_for_attachment = str(task["receipt_id"]) if task.get("receipt_id") else None
         office_file_id = str(task["office_file_id"]) if task.get("office_file_id") else None
