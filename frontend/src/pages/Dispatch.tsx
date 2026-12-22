@@ -30,7 +30,7 @@ function displayDate(value?: string | null): string {
 }
 
 export function Dispatch({ toast }: Props) {
-  const [lookups, setLookups] = useState<DispatchLookups>({ approved_drafts: [], dispatch_modes: [], assets: [] });
+  const [lookups, setLookups] = useState<DispatchLookups>({ approved_drafts: [], dispatch_modes: [], assets: [], users: [] });
   const [rows, setRows] = useState<DispatchRow[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
