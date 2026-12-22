@@ -27,7 +27,6 @@ from app.current_user import get_current_user
 from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/receipts", tags=["Dak Register"])
-EXPECTED_DATABASE = "smartdms_rebuild"
 DIARY_PREFIX = os.getenv("DAK_DIARY_PREFIX", "DAK")
 PURPOSES = {"FOR_INFORMATION", "ACTIONABLE"}
 
