@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.config import settings
-from app.tasks import StatusChange, TaskCreate, _ensure_task_writes_enabled
+from app.tasks import StatusChange, TaskCreate, TaskReassign, _ensure_task_writes_enabled
 
 
 def test_task_requires_office_file_and_issuing_contact():
@@ -126,3 +126,30 @@ def test_submit_action_accepts_completion_remarks():
 def test_completion_remarks_are_length_limited():
     with pytest.raises(ValidationError):
         StatusChange(action="submit", completion_remarks="x" * 10001)
+
+
+def test_task_evidence_requirement_is_opt_in_and_explicit():
+    base = {
+        "title": "Review file",
+        "instructions": "Review and report.",
+        "assigned_to_user_id": uuid4(),
+        "office_file_id": "office-file-123",
+        "task_issued_by_contact_id": "contact-456",
+    }
+    assert TaskCreate(**base).requires_evidence is False
+    assert TaskCreate(**base, requires_evidence=True).requires_evidence is True
+
+
+def test_submission_attachment_ids_are_typed_as_uuids():
+    attachment_id = uuid4()
+    payload = StatusChange(
+        action="submit",
+        completion_remarks="Completed and attached the report.",
+        submission_attachment_ids=[attachment_id],
+    )
+    assert payload.submission_attachment_ids == [attachment_id]
+
+
+def test_reassignment_requires_a_reason():
+    with pytest.raises(ValidationError):
+        TaskReassign(assigned_to_user_id=uuid4(), reason="   ")
