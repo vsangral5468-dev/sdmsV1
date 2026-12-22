@@ -24,6 +24,8 @@ interface Draft {
   priority_name?: string;
   communication_type_name?: string;
   recipients?: DraftRecipient[];
+  versions?: { id: string; version_number: number; version_status: string; draft_content?: string | null; content_plain_text?: string | null; created_at?: string }[];
+  pertains_to?: { id: string; contact_name_snapshot: string; designation_snapshot?: string | null; organization_snapshot?: string | null; identity_scope: string }[];
 }
 
 interface ReferenceItem {
@@ -627,6 +629,25 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <div><strong>Communication:</strong> {selected.communication_type_name || "—"}</div>
               <div><strong>Status:</strong> {selected.draft_status}</div>
             </div>
+            {selected.pertains_to && selected.pertains_to.length > 0 && (
+              <div className="mt-4">
+                <h3 className="font-semibold mb-2">Pertains To</h3>
+                <ul className="text-sm space-y-1">
+                  {selected.pertains_to.map(p => <li key={p.id} className="border-l-2 border-indigo-400 pl-2">
+                    {p.contact_name_snapshot} {p.designation_snapshot ? `· ${p.designation_snapshot}` : ""} {p.organization_snapshot ? `· ${p.organization_snapshot}` : ""}
+                    <span className="text-gray-500 ml-2">[{p.identity_scope}]</span>
+                  </li>)}
+                </ul>
+              </div>
+            )}
+            {selected.versions && selected.versions.length > 0 && (
+              <div className="mt-5">
+                <h3 className="font-semibold mb-2">Draft Content · Version {selected.versions[0].version_number}</h3>
+                <div className="border rounded-md p-4 bg-gray-50 whitespace-pre-wrap text-sm max-h-96 overflow-y-auto">
+                  {selected.versions[0].content_plain_text || selected.versions[0].draft_content || "No content saved."}
+                </div>
+              </div>
+            )}
             {selected.recipients && selected.recipients.length > 0 && (
               <div className="mt-4">
                 <h3 className="font-semibold mb-2">Recipients ({selected.recipients.length})</h3>
