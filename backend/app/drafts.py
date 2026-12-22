@@ -571,7 +571,6 @@ def create_draft(
         reference_type = "DAK_RECEIPT"
     else:
         reference_type = "OFFICE_FILE"
-        source_receipt_id = None
 
     # Validate reference consistency
     if reference_type == "DAK_RECEIPT" and not source_receipt_id:
