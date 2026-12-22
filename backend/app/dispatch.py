@@ -298,12 +298,12 @@ def list_correspondence_register(
                rr.communication_number, rr.communication_date, rr.received_mode,
                rr.received_date, rr.subject_snapshot AS subject, rr.assigned_to_user_id,
                au.display_name AS assigned_to_name, rr.disposed_by_user_id,
-               du.display_name AS disposed_by_name, rr.file_name_snapshot AS file_title,
+               du.display_name AS disposed_by_name, rr.file_name_snapshot, f.file_title,
                rr.disposed_date, rr.remarks, rr.reference_no AS delivery_reference,
                rr.previous_reference_no, d.draft_number, d.draft_title,
-               ct.type_name AS communication_type_name, dp.dispatch_number,
+               ct.type_name AS communication_type_name,
                dp.dispatch_mode, dp.dispatched_at, dp.delivery_status,
-               f.file_number, f.file_title AS office_file_title,
+               f.file_number,
                (SELECT COUNT(*) FROM public.dispatch_recipients dr WHERE dr.dispatch_id=dp.id) AS recipient_count
         FROM public.draft_dispatch_register rr
         JOIN public.drafts d ON d.id::text=rr.draft_id::text
