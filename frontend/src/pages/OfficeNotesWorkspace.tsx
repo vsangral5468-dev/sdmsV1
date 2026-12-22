@@ -47,7 +47,7 @@ export function OfficeNotesWorkspace({ toast }: { toast: ToastFn }) {
     try {
       const params = new URLSearchParams({ section_id: sid, q });
       const response = await fetch(`${API_BASE_URL}/api/office-notes/references/office-files?${params}`, {
-        headers: { Authorization: `Bearer ${token()}` },
+        headers: { Authorization: `Bearer ${getAccessToken()}` },
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || "Could not load Office Files.");
