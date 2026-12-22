@@ -52,6 +52,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [selected, setSelected] = useState<Draft | null>(null);
+  const [editingSelected, setEditingSelected] = useState(false);
+  const [selectedDraftContent, setSelectedDraftContent] = useState("");
+  const [savingVersion, setSavingVersion] = useState(false);
 
   // Form state
   const [draftTitle, setDraftTitle] = useState("");
@@ -303,8 +306,37 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       if (res.ok) {
         const data = await res.json();
         setSelected(data);
+        setSelectedDraftContent(data.versions?.[0]?.content_plain_text || data.versions?.[0]?.draft_content || "");
+        setEditingSelected(false);
       }
     } catch (err) { console.error(err); }
+  }
+
+  async function saveSelectedVersion() {
+    if (!selected || !selectedDraftContent.trim()) {
+      toast("Draft content cannot be empty.", "error");
+      return;
+    }
+    const token = localStorage.getItem("smartdms_access_token");
+    if (!token) { toast("Please sign in again.", "error"); return; }
+    setSavingVersion(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/drafts/${encodeURIComponent(selected.id)}/versions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ content: selectedDraftContent, change_summary: "Edited from Drafts & Notes" }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "Draft revision could not be saved.");
+      toast(`Draft version ${body.version_number} saved.`, "success");
+      setEditingSelected(false);
+      await openDetails(selected);
+      await loadDrafts();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Draft revision could not be saved.", "error");
+    } finally {
+      setSavingVersion(false);
+    }
   }
 
   return (
@@ -690,6 +722,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </div>
               <div className="flex items-center gap-3">
                 <button onClick={() => toast("Digital signing is not available yet. This draft has not been signed.", "info")} className="px-3 py-1 rounded border border-amber-500 text-amber-700 text-sm">Sign</button>
+                {["DRAFT", "WORKING", "REJECTED"].includes(selected.draft_status) && <button onClick={() => setEditingSelected(true)} className="px-3 py-1 rounded border text-sm">Edit Draft</button>}
                 <button onClick={() => setSelected(null)} className="text-gray-500 hover:text-gray-700 text-2xl">×</button>
               </div>
             </div>
@@ -722,14 +755,21 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 </ul>
               </div>
             )}
-            {selected.versions && selected.versions.length > 0 && (
-              <div className="mt-5">
-                <h3 className="font-semibold mb-2">Draft Content · Version {selected.versions[0].version_number}</h3>
-                <div className="border rounded-md p-4 bg-gray-50 whitespace-pre-wrap text-sm max-h-96 overflow-y-auto">
-                  {selected.versions[0].content_plain_text || selected.versions[0].draft_content || "No content saved."}
+            <div className="mt-5">
+              <h3 className="font-semibold mb-2">Draft Content {selected.versions?.[0] ? `· Version ${selected.versions[0].version_number}` : ""}</h3>
+              {editingSelected ? <>
+                <textarea rows={18} value={selectedDraftContent} onChange={e => setSelectedDraftContent(e.target.value)}
+                  className="w-full border rounded-md p-4 text-sm min-h-[28rem] leading-7" />
+                <div className="flex gap-2 mt-3">
+                  <button type="button" className="px-4 py-2 rounded border" disabled={savingVersion}
+                    onClick={() => { setEditingSelected(false); setSelectedDraftContent(selected.versions?.[0]?.content_plain_text || selected.versions?.[0]?.draft_content || ""); }}>Cancel</button>
+                  <button type="button" className="px-4 py-2 rounded bg-blue-600 text-white" disabled={savingVersion || !selectedDraftContent.trim()}
+                    onClick={() => void saveSelectedVersion()}>{savingVersion ? "Saving…" : "Save New Version"}</button>
                 </div>
-              </div>
-            )}
+              </> : <div className="border rounded-md p-4 bg-gray-50 whitespace-pre-wrap text-sm max-h-96 overflow-y-auto">
+                {selected.versions?.[0]?.content_plain_text || selected.versions?.[0]?.draft_content || "No content saved."}
+              </div>}
+            </div>
             {selected.recipients && selected.recipients.length > 0 && (
               <div className="mt-4">
                 <h3 className="font-semibold mb-2">Recipients ({selected.recipients.length})</h3>
