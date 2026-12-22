@@ -265,7 +265,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     const token = localStorage.getItem('smartdms_access_token');
     if (!token) { toast("Please sign in again.", "error"); return; }
     try {
-      const res = await fetch(`${API_BASE_URL}/api/draft-approvals/draft/${encodeURIComponent(draft.id)}/submit`, {
+      const res = await fetch(`${API_BASE_URL}/api/approvals/drafts/${encodeURIComponent(draft.id)}/submit`, {
         method: "POST",
         headers: { 'Authorization': `Bearer ${token}` },
       });
