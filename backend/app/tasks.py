@@ -578,7 +578,15 @@ def response_metrics(user=Depends(get_current_user), db: Session = Depends(get_d
         text("""
             WITH questions AS (
                 SELECT q.id, q.task_id, q.author_user_id, q.created_at,
-                       lower(qu.role) IN ('admin','system_admin','super_admin') AS author_is_admin
+                       (
+                           lower(qu.role) IN ('admin','system_admin','super_admin')
+                           OR EXISTS (
+                               SELECT 1 FROM public.user_roles qur
+                               JOIN public.app_roles qar ON qar.id = qur.role_id AND qar.is_active = TRUE
+                               WHERE qur.user_id = qu.id
+                                 AND upper(qar.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                           )
+                       ) AS author_is_admin
                 FROM public.work_task_notes q
                 JOIN public.users qu ON qu.id = q.author_user_id
                 WHERE q.note_type = 'QUESTION'
@@ -594,8 +602,24 @@ def response_metrics(user=Depends(get_current_user), db: Session = Depends(get_d
                     WHERE r.task_id = q.task_id AND r.note_type = 'RESPONSE'
                       AND r.created_at > q.created_at AND r.author_user_id <> q.author_user_id
                       AND (
-                        (q.author_is_admin AND lower(ru.role) NOT IN ('admin','system_admin','super_admin'))
-                        OR (NOT q.author_is_admin AND lower(ru.role) IN ('admin','system_admin','super_admin'))
+                        (q.author_is_admin AND NOT (
+                            lower(ru.role) IN ('admin','system_admin','super_admin')
+                            OR EXISTS (
+                                SELECT 1 FROM public.user_roles rru
+                                JOIN public.app_roles rra ON rra.id = rru.role_id AND rra.is_active = TRUE
+                                WHERE rru.user_id = ru.id
+                                  AND upper(rra.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                            )
+                        ))
+                        OR (NOT q.author_is_admin AND (
+                            lower(ru.role) IN ('admin','system_admin','super_admin')
+                            OR EXISTS (
+                                SELECT 1 FROM public.user_roles rru
+                                JOIN public.app_roles rra ON rra.id = rru.role_id AND rra.is_active = TRUE
+                                WHERE rru.user_id = ru.id
+                                  AND upper(rra.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                            )
+                        ))
                       )
                     ORDER BY r.created_at, r.id LIMIT 1
                 ) response ON TRUE
@@ -619,7 +643,15 @@ def response_metrics(user=Depends(get_current_user), db: Session = Depends(get_d
         text("""
             WITH questions AS (
                 SELECT q.id, q.task_id, q.author_user_id, q.created_at,
-                       lower(qu.role) IN ('admin','system_admin','super_admin') AS author_is_admin
+                       (
+                           lower(qu.role) IN ('admin','system_admin','super_admin')
+                           OR EXISTS (
+                               SELECT 1 FROM public.user_roles qur
+                               JOIN public.app_roles qar ON qar.id = qur.role_id AND qar.is_active = TRUE
+                               WHERE qur.user_id = qu.id
+                                 AND upper(qar.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                           )
+                       ) AS author_is_admin
                 FROM public.work_task_notes q
                 JOIN public.users qu ON qu.id = q.author_user_id
                 WHERE q.note_type = 'QUESTION'
@@ -635,8 +667,24 @@ def response_metrics(user=Depends(get_current_user), db: Session = Depends(get_d
                     WHERE r.task_id = q.task_id AND r.note_type = 'RESPONSE'
                       AND r.created_at > q.created_at AND r.author_user_id <> q.author_user_id
                       AND (
-                        (q.author_is_admin AND lower(ru.role) NOT IN ('admin','system_admin','super_admin'))
-                        OR (NOT q.author_is_admin AND lower(ru.role) IN ('admin','system_admin','super_admin'))
+                        (q.author_is_admin AND NOT (
+                            lower(ru.role) IN ('admin','system_admin','super_admin')
+                            OR EXISTS (
+                                SELECT 1 FROM public.user_roles rru
+                                JOIN public.app_roles rra ON rra.id = rru.role_id AND rra.is_active = TRUE
+                                WHERE rru.user_id = ru.id
+                                  AND upper(rra.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                            )
+                        ))
+                        OR (NOT q.author_is_admin AND (
+                            lower(ru.role) IN ('admin','system_admin','super_admin')
+                            OR EXISTS (
+                                SELECT 1 FROM public.user_roles rru
+                                JOIN public.app_roles rra ON rra.id = rru.role_id AND rra.is_active = TRUE
+                                WHERE rru.user_id = ru.id
+                                  AND upper(rra.role_code) IN ('ADMIN','SYSTEM_ADMIN','SUPER_ADMIN')
+                            )
+                        ))
                       )
                     ORDER BY r.created_at, r.id LIMIT 1
                 ) response ON TRUE
