@@ -87,16 +87,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
 
   useEffect(() => {
-    if (sectionId) {
-      void loadCategories(sectionId);
-      void searchOfficeFiles("", sectionId);
-    } else {
-      setCategories([]);
-      setCategoryId("");
-      setSubcategories([]);
-      setSubcategoryId("");
-      setOfficeFiles([]);
-    }
+    if (!sectionId) return;
+    void loadCategories(sectionId);
+    void searchOfficeFiles("", sectionId);
   }, [sectionId, searchOfficeFiles]);
 
   useEffect(() => {
