@@ -18,11 +18,16 @@ def require_configured_database(db: Session, operation: str = "operation") -> No
     """
     expected = make_url(settings.database_url).database
     actual = db.execute(text("SELECT current_database()")).scalar_one()
-    if not expected or actual != expected:
+    if (
+        not expected
+        or actual != expected
+        or actual in settings.protected_database_names
+    ):
         raise HTTPException(
             status_code=503,
             detail=(
                 f"Database safety guard blocked {operation}: configured database "
-                f"is {expected or 'unset'}, connected database is {actual}."
+                f"is {expected or 'unset'}, connected database is {actual}; "
+                "protected databases cannot be used by the application."
             ),
         )
