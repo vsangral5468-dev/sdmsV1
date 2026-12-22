@@ -90,9 +90,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     if (sectionId) {
       loadCategories(sectionId);
       setOfficeFileId("");
-      setOfficeFiles([]);
       setLinkedWorkTaskId("");
       setWorkTasks([]);
+      void searchOfficeFiles("", sectionId);
     } else {
       queueMicrotask(() => {
         setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId("");
