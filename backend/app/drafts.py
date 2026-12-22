@@ -492,11 +492,26 @@ def get_draft(
     versions = (
         db.execute(
             text("""
-        SELECT id::text, version_number, version_status, created_at,
-               created_by_user_id, change_summary, draft_content, content_plain_text
-        FROM public.draft_versions
-        WHERE draft_id::text = :did
-        ORDER BY version_number DESC
+        SELECT dv.id::text, dv.version_number, dv.version_status, dv.created_at,
+               dv.created_by_user_id, dv.change_summary, dv.draft_content, dv.content_plain_text,
+               dv.is_immutable,
+               COALESCE((
+                   SELECT json_agg(json_build_object(
+                       'id', dva.id::text,
+                       'document_asset_id', da.id::text,
+                       'original_filename', da.original_filename,
+                       'mime_type', da.mime_type,
+                       'size_bytes', da.size_bytes,
+                       'description', dva.description,
+                       'attachment_role', dva.attachment_role
+                   ) ORDER BY dva.display_order, dva.uploaded_at)
+                   FROM public.draft_version_attachments dva
+                   JOIN public.document_assets da ON da.id::text=dva.document_asset_id::text
+                   WHERE dva.draft_version_id::text=dv.id::text
+               ), '[]'::json) AS attachments
+        FROM public.draft_versions dv
+        WHERE dv.draft_id::text = :did
+        ORDER BY dv.version_number DESC
     """),
             {"did": draft_id},
         )
