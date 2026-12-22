@@ -168,7 +168,7 @@ def submit_draft(
     ).mappings().first()
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
-    if draft["draft_status"] not in ("DRAFT", "WORKING", "REJECTED"):
+    if draft["draft_status"] not in ("DRAFT", "WORKING"):
         raise HTTPException(status_code=409, detail=f"Draft in {draft['draft_status']} status cannot be submitted.")
     if not draft.get("current_version_id"):
         raise HTTPException(status_code=409, detail="Draft content version is missing.")
@@ -270,6 +270,7 @@ def list_pending(
         FROM public.draft_approvals da
         JOIN public.drafts d ON d.id::text=da.draft_id::text
         WHERE da.approval_status='PENDING'
+          AND d.draft_status='PENDING_APPROVAL'
           AND da.draft_version_id::text=d.current_version_id::text
           AND NOT EXISTS (
               SELECT 1 FROM public.draft_approvals newer
