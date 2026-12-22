@@ -34,7 +34,7 @@ class FakeSession:
         self.calls.append((sql, params or {}))
         if "SELECT id, task_number, title" in sql:
             return FakeResult(rows=self.rows)
-        if "SELECT id FROM public.users" in sql:
+        if "SELECT id FROM public.users" in sql or "SELECT u.id FROM public.users u" in sql:
             return FakeResult(rows=[])
         if "INSERT INTO public.notifications" in sql:
             return FakeResult(value=uuid4() if self.inserted else None)
