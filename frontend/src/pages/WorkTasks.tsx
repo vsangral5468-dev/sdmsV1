@@ -360,6 +360,8 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     setTaskDetail(null);
     setNoteText('');
     setReturnReason('');
+    setCompletionRemarks('');
+    setSubmissionAttachmentIds([]);
     setDetailLoading(true);
     try {
       const detail = await apiRequest<TaskDetail>(`/api/tasks/${task.id}`, token);
@@ -750,7 +752,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <div className="form-actions form-full">
             <button className="button secondary" type="button" onClick={() => {
               setTitle(''); setInstructions(''); setAssignee(''); setReceiptId(''); setOfficeFileId('');
-              setTaskIssuerContactId(''); setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]); setInitialTaskFiles([]);
+              setTaskIssuerContactId(''); setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setRequiresEvidence(false); setAvailableReceipts([]); setInitialTaskFiles([]);
             }}>Clear form</button>
             <button className="button primary" type="submit" disabled={saving || loadingUsers || !!usersError || creationOptionsLoading || !!creationOptionsError || users.length === 0 || officeFiles.length === 0}>
               {saving ? 'Assigning…' : '＋ Assign task'}
