@@ -260,6 +260,24 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     setEnableMultiSign(false); setApprovalRequired(false);
   }
 
+
+  async function submitDraft(draft: Draft) {
+    const token = localStorage.getItem('smartdms_access_token');
+    if (!token) { toast("Please sign in again.", "error"); return; }
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/draft-approvals/draft/${encodeURIComponent(draft.id)}/submit`, {
+        method: "POST",
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Could not submit draft.");
+      toast(data.status === "PENDING_APPROVAL" ? "Sent to Admin for approval." : "Draft approved; approval was not required.", "success");
+      await loadDrafts();
+    } catch (err) {
+      toast(`Failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+    }
+  }
+
   async function openDetails(draft: Draft) {
     const token = localStorage.getItem('smartdms_access_token');
     if (!token) return;
@@ -592,6 +610,11 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                       >
                         Open
                       </button>
+                      {(d.draft_status === "DRAFT" || d.draft_status === "WORKING") && (
+                        <button onClick={() => void submitDraft(d)} className="ml-3 text-green-700 hover:underline text-xs">
+                          Send for Approval
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
