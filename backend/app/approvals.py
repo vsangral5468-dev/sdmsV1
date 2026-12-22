@@ -126,7 +126,7 @@ def _ensure_dispatch_register(db: Session, draft_id: str) -> None:
     info = db.execute(text("""
         SELECT d.id, d.subject, d.reference_number, d.communication_type_id,
                f.file_number, f.file_title, f.previous_reference,
-               r.diary_received_date, COALESCE(r.created_for_user_id, wt.assigned_to_user_id) AS assigned_to_user_id,
+               r.diary_received_date, COALESCE(r.created_for_user_id::text, wt.assigned_to_user_id::text) AS assigned_to_user_id,
                r.letter_reference_number, dm.mode_name AS received_mode,
                ct.type_name, ct.code
         FROM public.drafts d
