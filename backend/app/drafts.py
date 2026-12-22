@@ -747,14 +747,16 @@ def create_draft(
 
         # Create initial version
         version_id = str(uuid4())
+        content_digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
         db.execute(
             text("""
             INSERT INTO public.draft_versions (
                 id, draft_id, version_number, version_status, draft_content,
-                content_plain_text, created_by_user_id, created_at, is_immutable
+                content_plain_text, content_hash, content_hash_sha256,
+                created_by_user_id, created_at, is_immutable
             ) VALUES (
                 :id, :draft_id, 1, 'DRAFT', :content,
-                :content, :user_id, :now, false
+                :content, :digest, :digest, :user_id, :now, false
             )
         """),
             {
@@ -763,6 +765,7 @@ def create_draft(
                 "user_id": str(user.id),
                 "now": now,
                 "content": content,
+                "digest": content_digest,
             },
         )
 
@@ -782,6 +785,17 @@ def create_draft(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
             {"vid": version_id, "id": draft_id},
         )
+        db.execute(text("""
+            INSERT INTO public.workflow_events
+                (target_type, target_id, event_type, event_at, after_data)
+            VALUES ('draft', :did, 'DRAFT_CREATED', :at, CAST(:after AS jsonb))
+        """), {
+            "did": draft_id, "at": now,
+            "after": json.dumps({
+                "draft_number": draft_number, "version_id": version_id,
+                "actor_user_id": str(user.id), "origin_type": origin_type,
+            }),
+        })
 
         db.commit()
         return {"id": draft_id, "draft_number": draft_number, "status": "DRAFT"}
