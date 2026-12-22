@@ -229,7 +229,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     formData.append("draft_nature", draftNature);
     formData.append("origin_type", originType);
     formData.append("content", draftContent);
-    if (originType === "DAK_REPLY" && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
+    if ((originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
     if (originType === "TASK_CORRESPONDENCE" && linkedWorkTaskId) formData.append("linked_work_task_id", linkedWorkTaskId);
     selectedContactIds.forEach(id => formData.append("pertains_to_contact_ids", id));
     if (referenceNumber) formData.append("reference_number", referenceNumber);
@@ -310,7 +310,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Drafts & Notes</h1>
+        <h1 className="text-2xl font-bold">Outgoing Drafts</h1>
         <button
           onClick={() => setFormOpen(!formOpen)}
           className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
@@ -401,7 +401,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
             {/* Step 2: Draft Origin / Nature of Correspondence */}
             <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 2 — Draft Origin / Nature of Correspondence</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 3 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
                   <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if (next === "DAK_REPLY" && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
@@ -439,10 +439,26 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <div className="mt-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Pertains To (Internal / External Contacts)</label>
                 <input value={contactSearch} onChange={e => { setContactSearch(e.target.value); void searchContacts(e.target.value); }} placeholder="Search contact name, designation or organisation..." className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
-                <select multiple value={selectedContactIds} onChange={e => setSelectedContactIds(Array.from(e.target.selectedOptions, o => o.value))} className="w-full border border-gray-300 rounded px-3 py-2 min-h-28">
-                  {contacts.map(contact => <option key={contact.id} value={contact.id}>{contact.contact_name} — {contact.designation || contact.organization_name || contact.identity_scope}</option>)}
-                </select>
-                <small className="text-gray-500">Use Ctrl (Windows) or Command (Mac) to select multiple contacts.</small>
+                {selectedContactIds.length > 0 && <div className="flex flex-wrap gap-2 mb-2">
+                  {selectedContactIds.map(id => {
+                    const contact = contacts.find(item => item.id === id);
+                    return <span key={id} className="inline-flex items-center gap-2 rounded-full bg-blue-50 text-blue-800 px-3 py-1 text-xs">
+                      {contact?.contact_name || id}
+                      <button type="button" aria-label="Remove contact" onClick={() => setSelectedContactIds(items => items.filter(value => value !== id))}>×</button>
+                    </span>;
+                  })}
+                </div>}
+                <div className="w-full border border-gray-200 rounded-md max-h-52 overflow-y-auto divide-y">
+                  {contacts.length === 0 ? <p className="p-3 text-sm text-gray-500">Search to find internal or external contacts.</p> :
+                    contacts.map(contact => <label key={contact.id} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50 cursor-pointer">
+                      <input type="checkbox" checked={selectedContactIds.includes(contact.id)}
+                        onChange={event => setSelectedContactIds(items => event.target.checked
+                          ? [...items, contact.id]
+                          : items.filter(value => value !== contact.id))} />
+                      <span>{contact.contact_name} <span className="text-gray-500">— {contact.designation || contact.organization_name || contact.identity_scope}</span></span>
+                    </label>)}
+                </div>
+                <small className="text-gray-500">{selectedContactIds.length} contact(s) selected. Multiple selection is supported without keyboard shortcuts.</small>
               </div>
             </div>
 
@@ -531,7 +547,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
             <div className="border-t pt-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft Content *</h3>
-              <textarea required minLength={1} rows={12} value={draftContent} onChange={e => setDraftContent(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2" placeholder="Write or paste the complete draft content here..." />
+              <textarea required minLength={1} rows={18} value={draftContent} onChange={e => setDraftContent(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-3 min-h-[28rem] leading-7" placeholder="Write or paste the complete draft content here..." />
               <p className="text-xs text-gray-500 mt-1">AI-assisted drafting can be integrated here in a future phase.</p>
             </div>
 
