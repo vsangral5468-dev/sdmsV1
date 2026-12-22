@@ -786,3 +786,39 @@ def list_draft_work_tasks(
         ORDER BY created_at DESC LIMIT :limit
     """), {"file_id": office_file_id, "limit": limit}).mappings().all()
     return {"items": [dict(r) for r in rows], "count": len(rows)}
+
+
+@router.patch("/{draft_id}/admin-edit")
+def admin_edit_pending_draft(
+    draft_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    content: str = Form(...),
+    change_summary: str = Form("Admin revision"),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.approve")
+    role = db.execute(text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}).scalar()
+    if str(role or "").strip().lower() not in {"admin", "system_admin", "super_admin"}:
+        raise HTTPException(403, "Only Admin may revise a pending draft.")
+    if not content.strip():
+        raise HTTPException(422, "Draft content cannot be empty.")
+    draft = db.execute(text("""
+        SELECT id, current_version_id, draft_status
+        FROM public.drafts WHERE id::text=:id FOR UPDATE
+    """), {"id": draft_id}).mappings().first()
+    if not draft:
+        raise HTTPException(404, "Draft not found.")
+    if draft["draft_status"] != "PENDING_APPROVAL":
+        raise HTTPException(409, "Only a draft awaiting Admin approval can be edited.")
+    db.execute(text("""
+        UPDATE public.draft_versions
+        SET draft_content=:content, content_plain_text=:content,
+            change_summary=:summary, created_by_user_id=:uid, created_at=:now
+        WHERE id::text=:version_id AND is_immutable=false
+    """), {"content": content, "summary": change_summary, "uid": str(user.id),
+           "now": datetime.now(UTC), "version_id": draft["current_version_id"]})
+    db.execute(text("UPDATE public.drafts SET updated_at=:now WHERE id=:id"),
+               {"now": datetime.now(UTC), "id": draft_id})
+    db.commit()
+    return {"id": draft_id, "status": "PENDING_APPROVAL", "updated": True}
