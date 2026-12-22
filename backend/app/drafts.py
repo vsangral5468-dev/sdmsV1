@@ -59,7 +59,16 @@ def _require_permission(db: Session, user: Any, permission: str) -> None:
     role = db.execute(
         text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}
     ).scalar()
-    if str(role or "").lower() == "admin":
+    if str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}:
+        return
+    rbac_admin = db.execute(text("""
+        SELECT 1 FROM public.user_roles ur
+        JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+        WHERE ur.user_id::text=:uid
+          AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+        LIMIT 1
+    """), {"uid": str(user.id)}).scalar()
+    if rbac_admin:
         return
     granted = set(
         db.execute(
