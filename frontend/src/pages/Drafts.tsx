@@ -15,6 +15,12 @@ interface Draft {
   reference_type?: string;
   draft_status: string;
   draft_format?: string;
+  draft_nature?: string;
+  origin_type?: string;
+  enable_multi_sign?: boolean;
+  approval_required?: boolean;
+  language_name?: string;
+  recipient_type_name?: string;
   created_at: string;
   office_file_number?: string;
   source_diary_number?: string;
@@ -671,14 +677,22 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <button onClick={() => setSelected(null)} className="text-gray-500 hover:text-gray-700 text-2xl">×</button>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
               <div><strong>Subject:</strong> {selected.subject || "—"}</div>
-              <div><strong>Format:</strong> {selected.draft_format}</div>
+              <div><strong>Draft Format:</strong> {selected.draft_format || "—"}</div>
+              <div><strong>Drafting Type:</strong> {selected.origin_type || "—"}</div>
+              <div><strong>Draft Nature:</strong> {selected.draft_nature || "—"}</div>
+              <div><strong>Office File:</strong> {selected.office_file_number || "—"}</div>
+              <div><strong>Registered DAK:</strong> {selected.source_diary_number || "—"}</div>
               <div><strong>Section:</strong> {selected.section_name || "—"}</div>
               <div><strong>Category:</strong> {selected.category_name || "—"}</div>
               <div><strong>Subcategory:</strong> {selected.subcategory_name || "—"}</div>
+              <div><strong>Communication Type:</strong> {selected.communication_type_name || "—"}</div>
               <div><strong>Priority:</strong> {selected.priority_name || "—"}</div>
-              <div><strong>Communication:</strong> {selected.communication_type_name || "—"}</div>
+              <div><strong>Language:</strong> {selected.language_name || "—"}</div>
+              <div><strong>Recipient Type:</strong> {selected.recipient_type_name || "—"}</div>
+              <div><strong>Approval Required:</strong> {selected.approval_required ? "Yes" : "No"}</div>
+              <div><strong>Multi-sign Required:</strong> {selected.enable_multi_sign ? "Yes" : "No"}</div>
               <div><strong>Status:</strong> {selected.draft_status}</div>
             </div>
             {selected.pertains_to && selected.pertains_to.length > 0 && (
