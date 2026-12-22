@@ -323,6 +323,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                   setSectionId(nextSectionId);
                   setOfficeFileId("");
                   setOfficeFiles([]);
+                  setSourceReceiptId("");
+                  setDakReceipts([]);
                   setLinkedWorkTaskId("");
                   setWorkTasks([]);
                   setCategoryId("");
@@ -407,11 +409,13 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 </div>
 
               </div>
-              {originType === "DAK_REPLY" && <div className="mt-3">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Registered DAK *</label>
-                <input type="text" placeholder="Search diary number, subject or sender..." onChange={e => searchDakReceipts(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
-                <select required value={sourceReceiptId} onChange={e => setSourceReceiptId(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2">
-                  <option value="">— Select registered DAK —</option>
+              {(originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {originType === "DAK_REPLY" ? "Registered DAK *" : "Related Registered DAK (Optional)"}
+                </label>
+                <input type="text" disabled={!officeFileId} placeholder="Search diary number, subject or sender..." onChange={e => searchDakReceipts(e.target.value, officeFileId)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2 disabled:bg-gray-100" />
+                <select required={originType === "DAK_REPLY"} disabled={!officeFileId} value={sourceReceiptId} onChange={e => setSourceReceiptId(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
+                  <option value="">{officeFileId ? "— Select registered DAK —" : "— Select Office File First —"}</option>
                   {dakReceipts.map(r => <option key={r.id} value={r.id}>{r.diary_number} — {r.subject || ""}</option>)}
                 </select>
               </div>}
