@@ -21,13 +21,23 @@ router = APIRouter(prefix="/api/search", tags=["Search"])
 
 def _allowed_document_ids(db: Session, user: Any) -> list[str] | None:
     """Return the SQL-authorised search corpus; None means admin-wide access."""
-    role = str(
-        db.execute(
-            text("SELECT role FROM public.users WHERE id = :uid AND is_active = TRUE"),
-            {"uid": user.id},
-        ).scalar() or ""
-    ).strip().lower()
-    if role in {"admin", "system_admin", "super_admin"}:
+    is_admin = db.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = :uid AND u.is_active = TRUE
+                  AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+            ) OR EXISTS (
+                SELECT 1
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                WHERE ur.user_id = :uid
+                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+            )
+        """),
+        {"uid": user.id},
+    ).scalar_one()
+    if is_admin:
         return None
 
     rows = db.execute(
