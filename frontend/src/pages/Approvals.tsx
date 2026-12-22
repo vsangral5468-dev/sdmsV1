@@ -156,12 +156,10 @@ export function Approvals({ toast }: Props) {
     <div className="dak-toolbar">
       <div>
         <strong>Draft Approvals</strong>
-        <div className="dak-muted">Submit drafts, decide approval steps, manage routes</div>
+        <div className="dak-muted">Admin reviews submitted drafts and approves, returns or rejects them</div>
       </div>
       <div className="dak-search">
         <button className={`dak-btn ${tab === "queue" ? "dak-btn-primary" : ""}`} onClick={() => { setTab("queue"); setError(""); }}>My queue</button>
-        <button className={`dak-btn ${tab === "submit" ? "dak-btn-primary" : ""}`} onClick={() => { setTab("submit"); setError(""); }}>Submit a draft</button>
-        <button className={`dak-btn ${tab === "routes" ? "dak-btn-primary" : ""}`} onClick={() => { setTab("routes"); setError(""); }}>Routes</button>
       </div>
     </div>
 
