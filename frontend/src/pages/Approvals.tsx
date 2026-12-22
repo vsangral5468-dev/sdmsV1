@@ -109,7 +109,7 @@ export function Approvals({ toast }: Props) {
     setSubmitting(true); setError("");
     try {
       const result = await submitDraft(selectedDraft);
-      toast(`Draft submitted via route "${result.route}" (${result.steps} step${result.steps === 1 ? "" : "s"}).`, "success");
+      toast(result.status === "PENDING_APPROVAL" ? "Draft sent to Admin for approval." : "Draft approved; approval was not required.", "success");
       setSelectedDraft("");
       await loadDrafts();
       await loadPending();
@@ -174,7 +174,7 @@ export function Approvals({ toast }: Props) {
       </div>
       {pendingNote && <div className="dak-notice">{pendingNote}</div>}
       {loadingPending ? <div className="dak-empty">Loading…</div> :
-        pending.length === 0 ? <div className="dak-empty">Nothing is waiting for your decision. Assign your user to a post, then submit a draft.</div> :
+        pending.length === 0 ? <div className="dak-empty">Nothing is awaiting Admin approval right now.</div> :
         <div className="dak-table-wrap"><table className="dak-table">
           <thead><tr><th>DRAFT</th><th>TITLE</th><th>STEP</th><th>POST</th><th>ASSIGNED</th><th>DECISION</th></tr></thead>
           <tbody>
@@ -188,6 +188,8 @@ export function Approvals({ toast }: Props) {
                 {deciding?.id === p.id ? <span className="dak-muted">Choose below…</span> : <>
                   <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "APPROVED" }); setRemarks(""); }}>Approve</button>
                   {" · "}
+                  <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "RETURNED" }); setRemarks(""); }}>Return for Revision</button>
+                  {" · "}
                   <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "REJECTED" }); setRemarks(""); }}>Reject</button>
                 </>}
               </td>
@@ -196,9 +198,9 @@ export function Approvals({ toast }: Props) {
               <td colSpan={6}>
                 <div className="dak-form">
                   <div className="dak-field dak-field-full">
-                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} (optional)</label>
+                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} remarks (optional)</label>
                     <textarea id="decisionRemarks" rows={2} value={remarks} onChange={e => setRemarks(e.target.value)}
-                      placeholder={deciding.decision === "REJECTED" ? "Explain what must change…" : "Optional approval note…"} />
+                      placeholder={deciding.decision === "RETURNED" ? "Explain the revisions required…" : deciding.decision === "REJECTED" ? "Provide the reason for rejection…" : "Optional approval note…"} />
                   </div>
                   <div className="dak-form-footer">
                     <button type="button" className="dak-btn" onClick={() => { setDeciding(null); setRemarks(""); }}>Cancel</button>
@@ -215,7 +217,7 @@ export function Approvals({ toast }: Props) {
 
     {tab === "submit" && <section className="dak-panel">
       <div className="dak-panel-head">
-        <div><h2>Submit a draft for approval</h2><p>DRAFT, WORKING or REJECTED drafts can be submitted. The matching route is applied automatically.</p></div>
+        <div><h2>Submit a draft for approval</h2><p>DRAFT, WORKING or REJECTED drafts can be submitted. Approval-required drafts are routed to the Admin queue.</p></div>
         <button className="dak-btn" onClick={() => void loadDrafts()} disabled={loadingDrafts}>Refresh</button>
       </div>
       {loadingDrafts ? <div className="dak-empty">Loading drafts…</div> :
