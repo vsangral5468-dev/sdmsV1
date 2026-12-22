@@ -333,14 +333,18 @@ def submit_draft(
 
     now = datetime.now(UTC)
     try:
-        db.execute(text("DELETE FROM public.draft_approvals WHERE draft_id=:did"), {"did": draft_id})
         if draft["approval_required"]:
+            next_sequence = db.execute(text("""
+                SELECT COALESCE(MAX(approval_sequence), 0) + 1
+                FROM public.draft_approvals WHERE draft_id=:did
+            """), {"did": draft_id}).scalar()
             db.execute(text("""
                 INSERT INTO public.draft_approvals
                 (draft_id, draft_version_id, approver_user_id, approver_post_id,
                  approval_sequence, approval_status, assigned_at)
-                VALUES (:did, :vid, NULL, NULL, 1, 'PENDING', :at)
-            """), {"did": draft_id, "vid": draft["current_version_id"], "at": now})
+                VALUES (:did, :vid, NULL, NULL, :sequence, 'PENDING', :at)
+            """), {"did": draft_id, "vid": draft["current_version_id"],
+                   "sequence": int(next_sequence or 1), "at": now})
             status = "PENDING_APPROVAL"
         else:
             status = "APPROVED"
@@ -408,43 +412,28 @@ def list_pending(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.read")
-    is_admin = _is_admin_user(db, user)
-    post_ids = _user_post_ids(db, user.id)
-    if not is_admin and not post_ids:
-        return {
-            "items": [],
-            "count": 0,
-            "note": "No post is assigned to this user yet.",
-        }
-    rows = (
-        db.execute(
-            text("""
+    if not _is_admin_user(db, user):
+        return {"items": [], "count": 0, "note": "Draft approvals are handled by the Admin queue."}
+    rows = db.execute(text("""
         SELECT da.id, da.draft_id, da.approval_sequence, da.assigned_at,
                d.draft_number, d.draft_title, d.draft_nature, d.draft_status,
-               p.post_name AS approver_post_name
+               NULL::text AS approver_post_name
         FROM public.draft_approvals da
-        JOIN public.drafts d ON d.id = da.draft_id
-        LEFT JOIN public.organization_posts p ON p.id::text = da.approver_post_id
+        JOIN public.drafts d ON d.id::text=da.draft_id::text
         WHERE da.approval_status='PENDING'
-          AND (:is_admin OR da.approver_post_id = ANY(:posts))
+          AND da.draft_version_id::text=d.current_version_id::text
           AND NOT EXISTS (
-              SELECT 1
-              FROM public.draft_approvals earlier
-              WHERE earlier.draft_id = da.draft_id
-                AND earlier.approval_sequence < da.approval_sequence
-                AND earlier.approval_status = 'PENDING'
+              SELECT 1 FROM public.draft_approvals newer
+              WHERE newer.draft_id::text=da.draft_id::text
+                AND newer.draft_version_id::text=da.draft_version_id::text
+                AND newer.approval_status='PENDING'
+                AND newer.approval_sequence>da.approval_sequence
           )
         ORDER BY da.assigned_at, d.created_at
-    """),
-            {"is_admin": is_admin, "posts": post_ids},
-        )
-        .mappings()
-        .all()
-    )
-    return {"items": [dict(r) for r in rows], "count": len(rows)}
+    """)).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
-# ---------- Decide (approve / reject) ----------
 @router.post("/{approval_id}/decide")
 def decide_approval(
     approval_id: str,
@@ -454,126 +443,76 @@ def decide_approval(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.approve")
-    approval = (
-        db.execute(
-            text("SELECT * FROM public.draft_approvals WHERE id=:id"),
-            {"id": approval_id},
-        )
-        .mappings()
-        .first()
-    )
-    if not approval:
-        raise HTTPException(status_code=404, detail="Approval step not found")
-    if approval["approval_status"] != "PENDING":
-        raise HTTPException(
-            status_code=409, detail="This approval step has already been decided."
-        )
-
     if not _is_admin_user(db, user):
-        assigned_posts = _user_post_ids(db, user.id)
-        if str(approval["approver_post_id"]) not in assigned_posts:
-            raise HTTPException(
-                status_code=403,
-                detail="This approval step is not assigned to one of your posts.",
-            )
+        raise HTTPException(status_code=403, detail="Only an Admin can decide draft approvals.")
 
-    earlier_pending = db.execute(
-        text("""
-        SELECT 1 FROM public.draft_approvals
-        WHERE draft_id=:did AND approval_sequence < :seq AND approval_status='PENDING'
-        LIMIT 1
-    """),
-        {"did": approval["draft_id"], "seq": approval["approval_sequence"]},
-    ).scalar()
-    if earlier_pending:
-        raise HTTPException(
-            status_code=409,
-            detail="An earlier approval step is still pending. Steps must be decided in order.",
-        )
+    approval = db.execute(
+        text("SELECT * FROM public.draft_approvals WHERE id::text=:id FOR UPDATE"),
+        {"id": approval_id},
+    ).mappings().first()
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval request not found.")
+    if approval["approval_status"] != "PENDING":
+        raise HTTPException(status_code=409, detail="This approval request has already been decided.")
+
+    draft = db.execute(
+        text("SELECT * FROM public.drafts WHERE id::text=:id FOR UPDATE"),
+        {"id": str(approval["draft_id"])},
+    ).mappings().first()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found.")
+    if str(draft["current_version_id"]) != str(approval["draft_version_id"]):
+        raise HTTPException(status_code=409, detail="This approval request is not for the current draft version.")
 
     decision = payload.decision.strip().upper()
-    if decision not in ("APPROVED", "RETURNED", "REJECTED"):
-        raise HTTPException(
-            status_code=422, detail="Decision must be APPROVED, RETURNED or REJECTED."
-        )
+    if decision not in {"APPROVED", "RETURNED", "REJECTED"}:
+        raise HTTPException(status_code=422, detail="Decision must be APPROVED, RETURNED or REJECTED.")
     if decision in {"RETURNED", "REJECTED"} and not (payload.decision_remarks or "").strip():
         raise HTTPException(status_code=422, detail="A reason is required when returning or rejecting a draft.")
 
     now = datetime.now(UTC)
+    new_status = {"APPROVED": "APPROVED", "RETURNED": "WORKING", "REJECTED": "REJECTED"}[decision]
     try:
-        db.execute(
-            text("""
+        db.execute(text("""
             UPDATE public.draft_approvals
-            SET approval_status=:st, approver_user_id=:uid, decided_at=:at, decision_remarks=:rem
-            WHERE id=:id
-        """),
-            {
-                "st": decision,
-                "uid": str(user.id),
-                "at": now,
-                "rem": payload.decision_remarks,
-                "id": approval_id,
-            },
-        )
-
-        pending = db.execute(
-            text(
-                "SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND approval_status='PENDING'"
-            ),
-            {"did": approval["draft_id"]},
-        ).scalar()
-        rejected = db.execute(
-            text("SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND approval_status='REJECTED'"),
-            {"did": approval["draft_id"]},
-        ).scalar()
-        returned = db.execute(
-            text("SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND approval_status='RETURNED'"),
-            {"did": approval["draft_id"]},
-        ).scalar()
-
-        new_status = None
-        if rejected and int(rejected) > 0:
-            new_status = "REJECTED"
-        elif returned and int(returned) > 0:
-            new_status = "WORKING"
-        elif int(pending) == 0:
-            new_status = "APPROVED"
-
-        if new_status:
-            db.execute(
-                text("UPDATE public.drafts SET draft_status=:st, updated_at=:at WHERE id::text=:did"),
-                {"st": new_status, "at": now, "did": approval["draft_id"]},
-            )
-            if new_status == "APPROVED":
-                _ensure_dispatch_register(db, str(approval["draft_id"]))
-            db.execute(text("""
-                UPDATE public.draft_versions
-                SET version_status=:version_status, is_immutable=:immutable,
-                    approved_at=CASE WHEN :approved THEN :at ELSE NULL END
-                WHERE id::text=:vid
-            """), {
-                "version_status": "APPROVED" if new_status == "APPROVED" else ("RETURNED" if new_status == "WORKING" else "REJECTED"),
-                "immutable": new_status != "WORKING",
-                "approved": new_status == "APPROVED",
-                "at": now,
-                "vid": approval["draft_version_id"],
-            })
-
-        _audit(
-            db,
-            approval["draft_id"],
-            f"DRAFT_APPROVAL_{decision}",
-            str(user.id),
-            {
-                "sequence": approval["approval_sequence"],
-                "draft_status": new_status or "PENDING_APPROVAL",
-            },
-        )
+            SET approval_status=:status, approver_user_id=:uid,
+                decided_at=:at, decision_remarks=:remarks
+            WHERE id::text=:id
+        """), {
+            "status": decision, "uid": str(user.id), "at": now,
+            "remarks": payload.decision_remarks, "id": approval_id,
+        })
+        db.execute(text("""
+            UPDATE public.drafts SET draft_status=:status, updated_at=:at
+            WHERE id::text=:did
+        """), {"status": new_status, "at": now, "did": str(approval["draft_id"])})
+        db.execute(text("""
+            UPDATE public.draft_versions
+            SET version_status=:version_status, is_immutable=:immutable,
+                approved_at=CASE WHEN :approved THEN :at ELSE NULL END
+            WHERE id::text=:vid AND draft_id::text=:did
+        """), {
+            "version_status": "APPROVED" if decision == "APPROVED" else decision,
+            "immutable": decision != "RETURNED",
+            "approved": decision == "APPROVED",
+            "at": now, "vid": str(approval["draft_version_id"]),
+            "did": str(approval["draft_id"]),
+        })
+        if decision == "APPROVED":
+            _ensure_dispatch_register(db, str(approval["draft_id"]))
+        _audit(db, str(approval["draft_id"]), f"DRAFT_APPROVAL_{decision}", str(user.id), {
+            "approval_id": approval_id,
+            "draft_version_id": str(approval["draft_version_id"]),
+            "draft_status": new_status,
+            "remarks": payload.decision_remarks,
+        })
         db.commit()
-        return {"decision": decision, "draft_status": new_status or "PENDING_APPROVAL"}
+        return {"decision": decision, "draft_status": new_status}
     except HTTPException:
         db.rollback()
         raise
     except Exception:
         db.rollback()
         raise HTTPException(status_code=422, detail="Decision could not be recorded.")
+
+
