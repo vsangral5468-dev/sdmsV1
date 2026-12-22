@@ -43,6 +43,24 @@ def _is_admin_role(role: str) -> bool:
     return role.strip().lower() in {"admin", "system_admin", "super_admin"}
 
 
+def _is_admin_user(db: Session, user) -> bool:
+    return bool(db.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.users
+                WHERE id = :uid AND is_active = TRUE
+                  AND lower(role) IN ('admin', 'system_admin', 'super_admin')
+            ) OR EXISTS (
+                SELECT 1 FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                WHERE ur.user_id = :uid
+                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+            )
+        """),
+        {"uid": user.id},
+    ).scalar_one())
+
+
 def _task_context(db: Session, task_id: str, user) -> dict:
     task = db.execute(
         text("""
@@ -58,7 +76,7 @@ def _task_context(db: Session, task_id: str, user) -> dict:
     ).mappings().first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found.")
-    if not _is_admin_role(_user_role(db, user)) and str(user.id) != str(task["assigned_to_user_id"]):
+    if not _is_admin_user(db, user) and str(user.id) != str(task["assigned_to_user_id"]):
         raise HTTPException(status_code=403, detail="You cannot attach files to this task.")
     return dict(task)
 
@@ -520,14 +538,18 @@ async def upload_and_index(
             db.execute(
                 text("""
                     INSERT INTO public.task_attachments
-                        (id, task_id, note_id, document_asset_id, created_at)
+                        (id, task_id, note_id, document_asset_id, attachment_category, created_at)
                     VALUES
                         (CAST(:id AS uuid), CAST(:task_id AS uuid),
-                         CAST(:note_id AS uuid), :asset_id, now())
+                         CAST(:note_id AS uuid), :asset_id, :attachment_category, now())
                 """),
                 {
                     "id": str(uuid4()), "task_id": task_id_for_attachment,
                     "note_id": note_id_for_attachment, "asset_id": asset_id,
+                    "attachment_category": (
+                        "ADMIN_TASK" if context_type == "TASK" and _is_admin_user(db, user)
+                        else "EMPLOYEE_WORK"
+                    ),
                 },
             )
         db.commit()
@@ -570,7 +592,7 @@ def repair_dak_index(
     user=Depends(get_current_user),
 ):
     """Preview or reindex existing DAK-linked assets without uploading files again."""
-    if not _is_admin_role(_user_role(db, user)):
+    if not _is_admin_user(db, user):
         raise HTTPException(status_code=403, detail="Administrator access is required.")
 
     rows = db.execute(
