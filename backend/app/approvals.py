@@ -439,6 +439,8 @@ def decide_approval(
         raise HTTPException(
             status_code=422, detail="Decision must be APPROVED, RETURNED or REJECTED."
         )
+    if decision in {"RETURNED", "REJECTED"} and not (payload.decision_remarks or "").strip():
+        raise HTTPException(status_code=422, detail="A reason is required when returning or rejecting a draft.")
 
     now = datetime.now(UTC)
     try:
