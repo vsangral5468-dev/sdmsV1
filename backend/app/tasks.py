@@ -190,14 +190,6 @@ def _require_access(task: dict, user_id: UUID, permissions: set[str]) -> None:
         raise HTTPException(status_code=403, detail="You cannot access this task")
 
 
-def _ensure_not_self_review(actor_id: str | UUID, assignee_id: str | UUID) -> None:
-    """A task assignee, including an Admin, cannot review their own submission."""
-    if str(actor_id) == str(assignee_id):
-        raise HTTPException(
-            status_code=403,
-            detail="Self-review is not allowed. A different authorised Admin must review this submission.",
-        )
-
 
 def _is_admin_user(db: Session, user_id: UUID) -> bool:
     return bool(db.execute(
@@ -948,8 +940,6 @@ def change_task_status(
         raise HTTPException(
             status_code=403, detail="Only the assigned employee may perform this action"
         )
-    if action in ("return", "approve", "reject"):
-        _ensure_not_self_review(actor_id, assignee_id)
     if action in ("park", "resume_review") and not is_admin:
         raise HTTPException(status_code=403, detail="Only an admin may park or resume review")
     if current == "BLOCKED":
