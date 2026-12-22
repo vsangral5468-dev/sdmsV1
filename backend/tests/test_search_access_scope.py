@@ -27,8 +27,8 @@ class FakeDB:
 
     def execute(self, statement, params=None):
         sql = str(statement)
-        if "SELECT role FROM public.users" in sql:
-            return FakeResult(self.role)
+        if "SELECT EXISTS (" in sql:
+            return FakeResult(str(self.role or "").lower() in {"admin", "system_admin", "super_admin"})
         if "SELECT DISTINCT scoped.asset_id" in sql:
             self.scope_sql = sql
             return FakeResult(self.document_ids)
