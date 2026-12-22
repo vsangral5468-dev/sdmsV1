@@ -295,7 +295,7 @@ def list_correspondence_register(
         SELECT rr.id, rr.dispatch_id, COALESCE(dp.dispatch_number, rr.communication_number) AS dispatch_number,
                COALESCE(dp.dispatch_status, 'READY_FOR_DISPATCH') AS dispatch_status,
                dp.dispatched_at, dp.dispatch_mode, dp.delivery_status,
-               rr.communication_number, rr.communication_date, rr.received_mode,
+               rr.communication_number, rr.communication_date, rr.communication_date_is_manual, rr.received_mode,
                rr.received_date, rr.subject_snapshot AS subject, rr.assigned_to_user_id,
                au.display_name AS assigned_to_name, rr.disposed_by_user_id,
                du.display_name AS disposed_by_name, rr.file_name_snapshot, f.file_title,
