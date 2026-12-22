@@ -39,6 +39,7 @@ type WorkTask = {
   updated_at?: string;
   row_version?: number;
   review_parked?: boolean;
+  requires_evidence?: boolean;
 };
 type TaskNote = {
   id: string;
@@ -76,10 +77,22 @@ type AdminPrivateNote = {
   note_text: string;
   created_at?: string;
 };
+type TaskSubmission = {
+  id: string;
+  submission_number: number;
+  submitted_by_username?: string;
+  completion_remarks: string;
+  created_at?: string;
+  review_action?: string | null;
+  review_reason?: string | null;
+  reviewed_at?: string | null;
+  attachments?: Array<{ document_asset_id: string; original_filename?: string; mime_type?: string }>;
+};
 type TaskDetail = WorkTask & {
   notes?: TaskNote[];
   events?: TaskEvent[];
   private_notes?: AdminPrivateNote[];
+  submissions?: TaskSubmission[];
 };
 type ReceiptAttachment = {
   id: string;
@@ -205,6 +218,11 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   const [actionBusy, setActionBusy] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [completionRemarks, setCompletionRemarks] = useState('');
+  const [submissionAttachmentIds, setSubmissionAttachmentIds] = useState<string[]>([]);
+  const [reassignUserId, setReassignUserId] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const [reassignBusy, setReassignBusy] = useState(false);
+  const [requiresEvidence, setRequiresEvidence] = useState(false);
   const [taskFiles, setTaskFiles] = useState<File[]>([]);
   const [retentionType, setRetentionType] = useState<'TEMP' | 'PERM'>('TEMP');
   const [privateNoteText, setPrivateNoteText] = useState('');
@@ -491,6 +509,10 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       toast('Enter completion remarks before submitting the task.', 'error');
       return;
     }
+    if (action === 'submit' && selectedTask.requires_evidence && submissionAttachmentIds.length === 0) {
+      toast('This task requires at least one supporting attachment.', 'error');
+      return;
+    }
     setActionBusy(true);
     try {
       await apiRequest<WorkTask>(`/api/tasks/${selectedTask.id}/status`, token, {
@@ -498,12 +520,16 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
         body: JSON.stringify({
           action,
           ...(['return', 'reject'].includes(action) ? { reason: returnReason.trim() } : {}),
-          ...(action === 'submit' ? { completion_remarks: completionRemarks.trim() } : {}),
+          ...(action === 'submit' ? {
+            completion_remarks: completionRemarks.trim(),
+            submission_attachment_ids: submissionAttachmentIds,
+          } : {}),
         }),
       });
       toast(`Task action "${action}" completed.`, 'success');
       setReturnReason('');
       setCompletionRemarks('');
+      setSubmissionAttachmentIds([]);
       await refreshSelectedTask(selectedTask.id);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Task status update failed.', 'error');
@@ -549,6 +575,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     };
     if (receiptId.trim()) payload.receipt_id = receiptId.trim();
     if (dueAt) payload.due_at = `${dueAt}:00+05:30`;
+    payload.requires_evidence = requiresEvidence;
     setSaving(true);
     try {
       const createdTask = await apiRequest<WorkTask>('/api/tasks', token, {
@@ -567,7 +594,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       else toast(initialTaskFiles.length ? 'Task assigned with all attachments.' : 'Task assigned successfully.', 'success');
       setInitialTaskFiles([]);
       setTitle(''); setInstructions(''); setReceiptId(''); setOfficeFileId(''); setTaskIssuerContactId('');
-      setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setAvailableReceipts([]);
+      setFileSearch(''); setPriority('NORMAL'); setDueAt(''); setRequiresEvidence(false); setAvailableReceipts([]);
       await loadTasks(true);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Task assignment failed.', 'error');
@@ -714,6 +741,10 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <label>Due date and time
             <input type="datetime-local" value={dueAt} onChange={event => setDueAt(event.target.value)} />
           </label>
+          <label className="form-full" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <input type="checkbox" checked={requiresEvidence} onChange={event => setRequiresEvidence(event.target.checked)} />
+            Require supporting evidence before final submission
+          </label>
           {creationOptionsError && <div className="task-error form-full"><b>Could not load Office Files or contacts</b><span>{creationOptionsError}</span><button className="button secondary tiny" type="button" onClick={() => void loadCreationOptions(officeFileId)}>Retry</button></div>}
           {usersError && <div className="task-error form-full"><b>Could not load employees</b><span>{usersError}</span><button className="button secondary tiny" type="button" onClick={() => void loadUsers()}>Retry</button></div>}
           <div className="form-actions form-full">
@@ -784,12 +815,21 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                 <div><small>Task issued by</small><b>{(taskDetail ?? selectedTask).task_issued_by_name || 'Not recorded'}</b></div>
                 <div><small>DAK reference</small><b>{(taskDetail ?? selectedTask).receipt_id || 'No Reference'}</b></div>
                 <div><small>Due at</small><b>{formatDate((taskDetail ?? selectedTask).due_at)}</b></div>
+                <div><small>Evidence required</small><b>{(taskDetail ?? selectedTask).requires_evidence ? 'Yes' : 'No'}</b></div>
                 <div><small>Created at</small><b>{formatDate((taskDetail ?? selectedTask).created_at)}</b></div>
               </div>
               <section className="panel task-detail-section">
                 <div className="panel-heading"><div><h3>Workflow actions</h3></div></div>
                 {availableActions(taskDetail ?? selectedTask).some(item => ['return', 'reject'].includes(item.action)) && <label>Reason for return / rejection <textarea value={returnReason} onChange={event => setReturnReason(event.target.value)} rows={2} maxLength={4000} placeholder="Explain what needs to be corrected before resubmission." /></label>}
                 {availableActions(taskDetail ?? selectedTask).some(item => item.action === 'submit') && <label>Completion remarks <span className="required-mark">*</span><textarea value={completionRemarks} onChange={event => setCompletionRemarks(event.target.value)} rows={3} maxLength={10000} placeholder="Describe the work completed and the outcome for the reviewer." /></label>}
+                {availableActions(taskDetail ?? selectedTask).some(item => item.action === 'submit') && <div className="task-submission-picker">
+                  <b>Supporting attachments for this submission</b>
+                  <small>Select the task files that should be frozen into this submission record. {((taskDetail ?? selectedTask).requires_evidence) ? 'At least one is required.' : 'Optional unless evidence is required.'}</small>
+                  {taskAttachments.length === 0 ? <p className="field-help">Upload working documents below first, then select them here.</p> : taskAttachments.map(file => <label key={file.id} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input type="checkbox" checked={submissionAttachmentIds.includes(file.id)} onChange={event => setSubmissionAttachmentIds(current => event.target.checked ? [...current, file.id] : current.filter(id => id !== file.id))} />
+                    {file.original_filename || file.document_asset_id} · {(file.attachment_category || 'TASK_ATTACHMENT').replaceAll('_', ' ')}
+                  </label>)}
+                </div>}
                 <div className="form-actions">
                   {availableActions(taskDetail ?? selectedTask).map(item => <button key={item.action} className={`button ${item.tone === 'primary' ? 'primary' : 'secondary'}`} type="button" disabled={actionBusy} onClick={() => void changeStatus(item.action)}>{actionBusy ? 'Updating…' : item.label}</button>)}
                   {!availableActions(taskDetail ?? selectedTask).length && <span className="field-help">No further workflow action is available for this status.</span>}
@@ -879,6 +919,47 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                           <button type="button" className="button secondary" disabled={!file.open_path} onClick={() => openProtectedFile(file.open_path)}>Open original</button>
                         </article>)}</div>}
                   </>}
+              </section>
+              {isAdmin && !['APPROVED', 'CLOSED', 'REJECTED'].includes((taskDetail ?? selectedTask).status || '') && <section className="panel task-detail-section">
+                <div className="panel-heading"><div><h3>Reassign task</h3><p>Reassignment is recorded in the audit history and notifies both users.</p></div></div>
+                <form className="task-note-form" onSubmit={async event => {
+                  event.preventDefault();
+                  if (!reassignUserId || !reassignReason.trim()) return;
+                  setReassignBusy(true);
+                  try {
+                    await apiRequest(`/api/tasks/${selectedTask.id}/reassign`, token, {
+                      method: 'POST',
+                      body: JSON.stringify({ assigned_to_user_id: reassignUserId, reason: reassignReason.trim() }),
+                    });
+                    setReassignReason('');
+                    toast('Task reassigned and notifications queued.', 'success');
+                    await refreshSelectedTask(selectedTask.id);
+                  } catch (error) {
+                    toast(error instanceof Error ? error.message : 'Unable to reassign task.', 'error');
+                  } finally {
+                    setReassignBusy(false);
+                  }
+                }}>
+                  <label>New assignee
+                    <select value={reassignUserId} onChange={event => setReassignUserId(event.target.value)} required>
+                      <option value="">Select active user</option>
+                      {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} (@{item.username})</option>)}
+                    </select>
+                  </label>
+                  <label>Reason for reassignment
+                    <textarea value={reassignReason} onChange={event => setReassignReason(event.target.value)} rows={2} maxLength={4000} required />
+                  </label>
+                  <button className="button primary" type="submit" disabled={reassignBusy || !reassignUserId || !reassignReason.trim()}>{reassignBusy ? 'Reassigning…' : 'Reassign task'}</button>
+                </form>
+              </section>}
+              <section className="panel task-detail-section">
+                <div className="panel-heading"><div><h3>Submission history</h3></div><Badge>{taskDetail?.submissions?.length ?? 0} submissions</Badge></div>
+                {(taskDetail?.submissions?.length ?? 0) === 0 ? <div className="empty-state compact"><p>No completion submission has been recorded yet.</p></div> : <div className="task-note-list">{taskDetail?.submissions?.map(submission => <article className="task-note-item" key={submission.id}>
+                  <div><b>Submission #{submission.submission_number}</b><Badge>{submission.review_action || 'AWAITING REVIEW'}</Badge><small>{submission.submitted_by_username || 'Employee'} · {formatDate(submission.created_at)}</small></div>
+                  <p>{submission.completion_remarks}</p>
+                  {submission.review_reason && <p><b>Review reason:</b> {submission.review_reason}</p>}
+                  {(submission.attachments || []).map(file => <small key={file.document_asset_id}>📎 {file.original_filename || file.document_asset_id}</small>)}
+                </article>)}</div>}
               </section>
               <section className="panel task-detail-section">
                 <div className="panel-heading"><div><h3>Task attachments</h3></div><Badge>{taskAttachments.length}</Badge></div>
