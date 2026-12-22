@@ -51,6 +51,7 @@ export type DispatchRow = {
   recipient_count: number;
   communication_number?: string | null;
   communication_date?: string | null;
+  communication_date_is_manual?: boolean;
   received_mode?: string | null;
   received_date?: string | null;
   assigned_to_user_id?: string | null;
