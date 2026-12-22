@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
@@ -84,6 +84,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [dakReceipts, setDakReceipts] = useState<ReferenceItem[]>([]);
   const [officeFiles, setOfficeFiles] = useState<ReferenceItem[]>([]);
   const [officeFilesLoading, setOfficeFilesLoading] = useState(false);
+  const officeFileRequestId = useRef(0);
 
   useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
 
@@ -160,24 +161,27 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   }
 
   const searchOfficeFiles = useCallback(async (q: string, sid = sectionId) => {
+    const requestId = ++officeFileRequestId.current;
     const token = localStorage.getItem('smartdms_access_token');
-    if (!token || !sid) { setOfficeFiles([]); return; }
+    if (!token || !sid) { setOfficeFiles([]); setOfficeFilesLoading(false); return; }
     setOfficeFilesLoading(true);
     try {
       const params = new URLSearchParams({ q, section_id: sid });
       const res = await fetch(`${API_BASE_URL}/api/drafts/references/office-files?${params.toString()}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      if (res.ok) { const d = await res.json(); setOfficeFiles(d.items || []); }
+      if (res.ok) { const d = await res.json(); if (requestId === officeFileRequestId.current) setOfficeFiles(d.items || []); }
       else {
         const d = await res.json().catch(() => ({}));
         throw new Error(d.detail || `Could not load Office Files (HTTP ${res.status}).`);
       }
     } catch (err) {
-      setOfficeFiles([]);
-      toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
+      if (requestId === officeFileRequestId.current) {
+        setOfficeFiles([]);
+        toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
+      }
     } finally {
-      setOfficeFilesLoading(false);
+      if (requestId === officeFileRequestId.current) setOfficeFilesLoading(false);
     }
   }, [sectionId, toast]);
 
