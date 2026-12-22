@@ -54,6 +54,31 @@ def upgrade() -> None:
     op.add_column("dispatches", sa.Column("deleted_by_user_id", sa.Text()))
     op.create_index("ix_dispatches_register_active", "dispatches", ["is_deleted", "dispatched_at"])
 
+    op.execute("""
+        INSERT INTO public.app_permissions (permission_code, permission_name, description, is_active)
+        SELECT v.code, v.name, v.description, true
+        FROM (VALUES
+            ('dispatch.update', 'Update Dispatch Register', 'Edit dispatch register metadata and remarks.'),
+            ('dispatch.delete', 'Delete Dispatch Register Entry', 'Soft-delete a dispatch register entry while retaining audit history.')
+        ) AS v(code, name, description)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM public.app_permissions p WHERE p.permission_code=v.code
+        )
+    """)
+    op.execute("""
+        INSERT INTO public.role_permissions (role_id, permission_id)
+        SELECT r.id, p.id
+        FROM public.app_roles r
+        CROSS JOIN public.app_permissions p
+        WHERE upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+          AND p.permission_code IN ('dispatch.update', 'dispatch.delete')
+          AND NOT EXISTS (
+              SELECT 1 FROM public.role_permissions rp
+              WHERE rp.role_id=r.id AND rp.permission_id=p.id
+          )
+    """)
+
+
 
 def downgrade() -> None:
     op.drop_index("ix_dispatches_register_active", table_name="dispatches")
