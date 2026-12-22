@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { ToastFn } from "../types";
 import {
-  createDispatch, getDispatchLookups, listDispatches,
-     type ApprovedDraft, type DispatchLookups, type DispatchRow,
+  createDispatch, getDispatchLookups, listDispatches, updateDispatchRegister, deleteDispatchRegisterEntry,
+     type ApprovedDraft, type DispatchLookups, type DispatchRow, type DispatchRegisterUpdate,
 } from "../services/dispatchApi";
 import "./dak/DakRegister.css";
 
@@ -37,6 +37,9 @@ export function Dispatch({ toast }: Props) {
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<DispatchRow | null>(null);
+  const [editForm, setEditForm] = useState<DispatchRegisterUpdate>({});
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [selectedDraftId, setSelectedDraftId] = useState("");
   const [selectedAssetId, setSelectedAssetId] = useState("");
@@ -108,6 +111,47 @@ export function Dispatch({ toast }: Props) {
       const message = e instanceof Error ? e.message : "Dispatch failed.";
       setError(message); toast(message, "error");
     } finally { setBusy(false); }
+  }
+
+
+  function beginEdit(row: DispatchRow) {
+    setEditing(row);
+    setEditForm({
+      communication_number: row.communication_number ?? "",
+      communication_date: row.communication_date?.slice(0, 10) ?? "",
+      received_mode: row.received_mode ?? "",
+      received_date: row.received_date?.slice(0, 10) ?? "",
+      assigned_to_user_id: row.assigned_to_user_id ?? "",
+      disposed_by_user_id: row.disposed_by_user_id ?? "",
+      disposed_date: row.disposed_date?.slice(0, 10) ?? "",
+      previous_reference_no: row.previous_reference_no ?? "",
+      remarks: row.remarks ?? "",
+    });
+  }
+
+  async function saveRegisterEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    try {
+      await updateDispatchRegister(editing.id, editForm);
+      toast("Dispatch register updated.", "success");
+      setEditing(null);
+      await loadRows(query);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not update register entry.", "error");
+    } finally { setSavingEdit(false); }
+  }
+
+  async function removeRegisterEntry(row: DispatchRow) {
+    if (!window.confirm(`Delete register entry ${row.dispatch_number}? This will hide it from the register while retaining its audit history.`)) return;
+    try {
+      await deleteDispatchRegisterEntry(row.id);
+      toast("Register entry deleted.", "success");
+      await loadRows(query);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not delete register entry.", "error");
+    }
   }
 
   const ready = lookups.approved_drafts.length > 0 && lookups.dispatch_modes.length > 0 && lookups.assets.length > 0;
@@ -196,17 +240,45 @@ export function Dispatch({ toast }: Props) {
         <div><h2>Dispatch register</h2><p>{loading ? "Loading…" : `${rows.length} dispatches`}</p></div>
         <button className="dak-btn" onClick={() => void loadRows(query)} disabled={loading}>Refresh</button>
       </div>
-      {loading ? <div className="dak-empty">Loading dispatches…</div> :
-        rows.length === 0 ? <div className="dak-empty">No dispatches yet. Approve a draft, upload the signed document, then dispatch it.</div> :
+      {editing && <section className="dak-panel">
+        <div className="dak-panel-head"><div><h2>Edit register entry</h2><p>{editing.dispatch_number} · {editing.draft_title ?? ""}</p></div>
+          <button className="dak-btn" type="button" onClick={() => setEditing(null)}>Close</button></div>
+        <form className="dak-form" onSubmit={saveRegisterEdit}>
+          <div className="dak-field"><label>Letter / Communication No.</label><input value={editForm.communication_number ?? ""} onChange={e => setEditForm(v => ({...v, communication_number:e.target.value}))} /></div>
+          <div className="dak-field"><label>Communication Date</label><input type="date" value={editForm.communication_date ?? ""} onChange={e => setEditForm(v => ({...v, communication_date:e.target.value}))} /></div>
+          <div className="dak-field"><label>Received Mode</label><input value={editForm.received_mode ?? ""} onChange={e => setEditForm(v => ({...v, received_mode:e.target.value}))} /></div>
+          <div className="dak-field"><label>Received Date</label><input type="date" value={editForm.received_date ?? ""} onChange={e => setEditForm(v => ({...v, received_date:e.target.value}))} /></div>
+          <div className="dak-field"><label>Assigned To (User ID)</label><input value={editForm.assigned_to_user_id ?? ""} onChange={e => setEditForm(v => ({...v, assigned_to_user_id:e.target.value}))} /></div>
+          <div className="dak-field"><label>Disposed By (User ID)</label><input value={editForm.disposed_by_user_id ?? ""} onChange={e => setEditForm(v => ({...v, disposed_by_user_id:e.target.value}))} /></div>
+          <div className="dak-field"><label>Disposed Date</label><input type="date" value={editForm.disposed_date ?? ""} onChange={e => setEditForm(v => ({...v, disposed_date:e.target.value}))} /></div>
+          <div className="dak-field"><label>Previous Reference No.</label><input value={editForm.previous_reference_no ?? ""} onChange={e => setEditForm(v => ({...v, previous_reference_no:e.target.value}))} /></div>
+          <div className="dak-field dak-field-full"><label>Remarks</label><textarea rows={3} value={editForm.remarks ?? ""} onChange={e => setEditForm(v => ({...v, remarks:e.target.value}))} placeholder="Add or update remarks for this correspondence" /></div>
+          <div className="dak-form-footer"><button className="dak-btn" type="button" onClick={() => setEditing(null)}>Cancel</button>
+            <button className="dak-btn dak-btn-primary" type="submit" disabled={savingEdit}>{savingEdit ? "Saving…" : "Save Changes"}</button></div>
+        </form>
+      </section>}
+      {loading ? <div className="dak-empty">Loading dispatch register…</div> :
+        rows.length === 0 ? <div className="dak-empty">No correspondence has been dispatched yet.</div> :
         <div className="dak-table-wrap"><table className="dak-table">
-          <thead><tr><th>DISPATCH NO.</th><th>DRAFT</th><th>MODE</th><th>DISPATCHED</th><th>RECIPIENTS</th><th>STATUS</th></tr></thead>
-          <tbody>{rows.map(r => <tr key={r.id}>
-            <td><strong>{r.dispatch_number}</strong><div className="dak-muted">{r.delivery_reference ?? ""}</div></td>
-            <td><strong>{r.draft_number || "—"}</strong><div className="dak-muted">{r.draft_title ?? ""}</div></td>
-            <td>{r.dispatch_mode}</td>
-            <td>{displayDate(r.dispatched_at)}</td>
-            <td>{r.recipient_count}</td>
-            <td><span className="dak-status">{r.dispatch_status}</span></td>
+          <thead><tr><th>S.No.</th><th>Letter / Communication No.</th><th>Communication Date</th><th>Received Mode</th><th>Received Date</th><th>Subject</th><th>Assigned To</th><th>Disposed By</th><th>File Name</th><th>Disposed Date</th><th>Remarks</th><th>Reference No.</th><th>Previous Reference No.</th><th>Actions</th></tr></thead>
+          <tbody>{rows.map((r, index) => <tr key={r.id}>
+            <td>{index + 1}</td>
+            <td><strong>{r.communication_type_name ? `${r.communication_type_name} No. ` : ""}{r.communication_number || r.dispatch_number}</strong></td>
+            <td>{r.communication_date ? displayDate(r.communication_date) : ""}</td>
+            <td>{r.received_mode || ""}</td>
+            <td>{r.received_date ? displayDate(r.received_date) : (r.diary_received_date ? displayDate(r.diary_received_date) : "")}</td>
+            <td>{r.subject || r.draft_title || ""}</td>
+            <td>{r.assigned_to_user_id || ""}</td>
+            <td>{r.disposed_by_user_id || ""}</td>
+            <td>{r.file_number ? `${r.file_number} — ${r.file_title || ""}` : ""}</td>
+            <td>{r.disposed_date ? displayDate(r.disposed_date) : ""}</td>
+            <td>{r.remarks || ""}</td>
+            <td>{r.delivery_reference || ""}</td>
+            <td>{r.previous_reference_no || ""}</td>
+            <td><div style={{display:"flex",gap:"0.4rem"}}>
+              <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Edit / Remarks</button>
+              <button className="dak-btn" type="button" onClick={() => void removeRegisterEntry(r)}>Delete</button>
+            </div></td>
           </tr>)}</tbody>
         </table></div>}
     </section>
