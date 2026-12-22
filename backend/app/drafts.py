@@ -93,6 +93,8 @@ def _draft_view(row) -> dict:
         "subject": row.get("subject"),
         "reference_number": row.get("reference_number"),
         "reference_type": row.get("reference_type"),
+        "origin_type": row.get("origin_type"),
+        "linked_work_task_id": str(row["linked_work_task_id"]) if row.get("linked_work_task_id") else None,
         "draft_status": row["draft_status"],
         "draft_format": row.get("draft_format"),
         "enable_multi_sign": row.get("enable_multi_sign", False),
@@ -262,6 +264,31 @@ def list_dak_receipts_for_reference(
     return {"items": [dict(r) for r in rows]}
 
 
+
+@router.get("/references/contacts")
+def list_contacts_for_draft(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    q: str = "",
+    identity_scope: str | None = None,
+    limit: int = Query(100, ge=1, le=200),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.read")
+    rows = db.execute(text("""
+        SELECT id::text AS id, contact_name, designation, organization_name,
+               identity_scope, contact_type
+        FROM public.contacts
+        WHERE is_active=true
+          AND (:scope IS NULL OR upper(identity_scope)=upper(:scope))
+          AND (:q='' OR contact_name ILIKE :pattern OR designation ILIKE :pattern
+               OR organization_name ILIKE :pattern OR workplace ILIKE :pattern)
+        ORDER BY contact_name
+        LIMIT :limit
+    """), {"scope": identity_scope, "q": q, "pattern": f"%{q}%", "limit": limit}).mappings().all()
+    return {"items": [dict(r) for r in rows]}
+
+
 @router.get("/references/office-files")
 def list_office_files_for_reference(
     db: Annotated[Session, Depends(get_db)],
@@ -415,6 +442,12 @@ def get_draft(
         .all()
     )
     data["recipients"] = [dict(r) for r in recipients]
+    pertains = db.execute(text("""
+        SELECT id::text, contact_id, identity_scope, contact_name_snapshot,
+               designation_snapshot, organization_snapshot
+        FROM public.draft_pertains_to WHERE draft_id=:did ORDER BY contact_name_snapshot
+    """), {"did": draft_id}).mappings().all()
+    data["pertains_to"] = [dict(r) for r in pertains]
 
     # Load versions
     versions = (
@@ -455,7 +488,12 @@ def create_draft(
     communication_type_id: str | None = Form(None),
     language_id: str | None = Form(None),
     recipient_type_id: str | None = Form(None),
-    reference_type: str = Form("NONE"),
+    reference_type: str = Form("OFFICE_FILE"),
+    draft_nature: str = Form(..., max_length=20),
+    origin_type: str = Form(..., max_length=40),
+    linked_work_task_id: str | None = Form(None),
+    content: str = Form(...),
+    pertains_to_contact_ids: list[str] = Form([]),
     source_receipt_id: str | None = Form(None),
     office_file_id: str | None = Form(None),
     reference_number: str | None = Form(None, max_length=250),
@@ -469,6 +507,21 @@ def create_draft(
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
     if reference_type not in REFERENCE_TYPES:
         raise HTTPException(422, f"reference_type must be one of {REFERENCE_TYPES}")
+    if not office_file_id:
+        raise HTTPException(422, "Select an Office File before creating a draft.")
+    if origin_type not in {"DAK_REPLY", "TASK_CORRESPONDENCE", "FILE_CORRESPONDENCE", "OTHER_FILE_CORRESPONDENCE"}:
+        raise HTTPException(422, "Select a valid Draft Origin / Nature of Correspondence.")
+    if not content.strip():
+        raise HTTPException(422, "Draft content is required.")
+
+    file_exists = db.execute(text("SELECT 1 FROM public.office_files WHERE id::text=:id"), {"id": office_file_id}).scalar()
+    if not file_exists:
+        raise HTTPException(422, "Selected Office File was not found.")
+    if origin_type == "DAK_REPLY":
+        reference_type = "DAK_RECEIPT"
+    else:
+        reference_type = "OFFICE_FILE"
+        source_receipt_id = None
 
     # Validate reference consistency
     if reference_type == "DAK_RECEIPT" and not source_receipt_id:
@@ -479,6 +532,30 @@ def create_draft(
         raise HTTPException(
             422, "office_file_id required when reference_type is OFFICE_FILE"
         )
+    if linked_work_task_id:
+        task_matches = db.execute(text("""
+            SELECT 1 FROM public.work_tasks
+            WHERE id::text=:tid AND office_file_id::text=:fid
+        """), {"tid": linked_work_task_id, "fid": office_file_id}).scalar()
+        if not task_matches:
+            raise HTTPException(422, "Selected Work Task does not belong to the selected Office File.")
+    if origin_type == "TASK_CORRESPONDENCE" and not linked_work_task_id:
+        raise HTTPException(422, "Select the Work Task for task-related correspondence.")
+    if source_receipt_id:
+        receipt_matches = db.execute(text("""
+            SELECT 1 FROM public.document_receipts
+            WHERE id::text=:rid
+        """), {"rid": source_receipt_id}).scalar()
+        if not receipt_matches:
+            raise HTTPException(422, "Selected registered DAK was not found.")
+    contacts = []
+    if pertains_to_contact_ids:
+        contacts = db.execute(text("""
+            SELECT id::text AS id, contact_name, designation, organization_name, identity_scope
+            FROM public.contacts WHERE is_active=true AND id::text = ANY(:ids)
+        """), {"ids": pertains_to_contact_ids}).mappings().all()
+        if len(contacts) != len(set(pertains_to_contact_ids)):
+            raise HTTPException(422, "One or more selected Pertains To contacts are unavailable.")
 
     draft_id = str(uuid4())
     now = datetime.now(UTC)
@@ -493,6 +570,7 @@ def create_draft(
                 section_id, category_id, subcategory_id, priority_id,
                 communication_type_id, language_id, recipient_type_id,
                 reference_type, source_receipt_id, office_file_id, reference_number,
+                draft_nature, origin_type, linked_work_task_id,
                 enable_multi_sign, approval_required,
                 created_by_user_id, created_at, updated_at,
                 draft_status
@@ -501,6 +579,7 @@ def create_draft(
                 :section_id, :category_id, :subcategory_id, :priority_id,
                 :communication_type_id, :language_id, :recipient_type_id,
                 :reference_type, :source_receipt_id, :office_file_id, :reference_number,
+                :draft_nature, :origin_type, :linked_work_task_id,
                 :enable_multi_sign, :approval_required,
                 :created_by_user_id, :created_at, :updated_at,
                 'DRAFT'
@@ -523,6 +602,9 @@ def create_draft(
                 "source_receipt_id": source_receipt_id,
                 "office_file_id": office_file_id,
                 "reference_number": reference_number,
+                "draft_nature": draft_nature,
+                "origin_type": origin_type,
+                "linked_work_task_id": linked_work_task_id,
                 "enable_multi_sign": enable_multi_sign,
                 "approval_required": approval_required,
                 "created_by_user_id": str(user.id),
@@ -536,11 +618,11 @@ def create_draft(
         db.execute(
             text("""
             INSERT INTO public.draft_versions (
-                id, draft_id, version_number, version_status,
-                created_by_user_id, created_at, is_immutable
+                id, draft_id, version_number, version_status, draft_content,
+                content_plain_text, created_by_user_id, created_at, is_immutable
             ) VALUES (
-                :id, :draft_id, 1, 'DRAFT',
-                :user_id, :now, false
+                :id, :draft_id, 1, 'DRAFT', :content,
+                :content, :user_id, :now, false
             )
         """),
             {
@@ -548,8 +630,21 @@ def create_draft(
                 "draft_id": draft_id,
                 "user_id": str(user.id),
                 "now": now,
+                "content": content,
             },
         )
+
+        for contact in contacts:
+            db.execute(text("""
+                INSERT INTO public.draft_pertains_to
+                (draft_id, contact_id, identity_scope, contact_name_snapshot,
+                 designation_snapshot, organization_snapshot, created_by_user_id)
+                VALUES (:did, :cid, :scope, :name, :designation, :organization, :uid)
+            """), {
+                "did": draft_id, "cid": contact["id"], "scope": contact["identity_scope"],
+                "name": contact["contact_name"], "designation": contact["designation"],
+                "organization": contact["organization_name"], "uid": str(user.id),
+            })
 
         db.execute(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
