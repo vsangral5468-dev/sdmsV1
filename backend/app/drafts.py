@@ -585,6 +585,7 @@ def create_draft(
         task_matches = db.execute(text("""
             SELECT 1 FROM public.work_tasks wt
             WHERE wt.id::text=:tid AND wt.office_file_id::text=:fid
+              AND wt.status IN ('APPROVED', 'CLOSED')
         """), {"tid": linked_work_task_id, "fid": office_file_id}).scalar()
         if not task_matches:
             raise HTTPException(422, "Selected Work Task does not belong to the selected Office File.")
