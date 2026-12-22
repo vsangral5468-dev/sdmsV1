@@ -476,7 +476,7 @@ def get_draft(
         db.execute(
             text("""
         SELECT id::text, version_number, version_status, created_at,
-               created_by_user_id, change_summary
+               created_by_user_id, change_summary, draft_content, content_plain_text
         FROM public.draft_versions
         WHERE draft_id::text = :did
         ORDER BY version_number DESC
