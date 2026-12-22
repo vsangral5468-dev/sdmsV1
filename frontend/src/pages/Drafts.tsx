@@ -746,7 +746,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                       </button>
                       {(d.draft_status === "DRAFT" || d.draft_status === "WORKING") && (
                         <button onClick={() => void submitDraft(d)} className="ml-3 text-green-700 hover:underline text-xs">
-                          Send for Approval
+                          {d.approval_required ? "Send to Admin Approval" : "Finalize Draft"}
                         </button>
                       )}
                     </td>
