@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_safety import require_configured_database
 
 router = APIRouter(prefix="/api/drafts", tags=["Drafts"])
 
@@ -41,12 +42,7 @@ REFERENCE_TYPES = {"DAK_RECEIPT", "OFFICE_FILE", "NONE"}
 
 
 def _guard_database(db: Session) -> None:
-    name = db.execute(text("SELECT current_database()")).scalar_one()
-    if name != "smartdms_rebuild":
-        raise HTTPException(
-            503,
-            f"Safety guard: expected smartdms_rebuild; configured database is {name}.",
-        )
+    require_configured_database(db, "draft operation")
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:

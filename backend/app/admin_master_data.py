@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_safety import require_configured_database
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin/master-data", tags=["Admin Master Data"])
@@ -196,9 +197,7 @@ def require_admin(db: Session, user: Any) -> None:
 
 
 def _require_rebuild(db: Session) -> None:
-    current = db.execute(text("SELECT current_database()")).scalar()
-    if current != REBUILD_DATABASE:
-        raise HTTPException(503, f"Master data is disabled outside {REBUILD_DATABASE}.")
+    require_configured_database(db, "master-data operation")
 
 
 def _audit(

@@ -40,6 +40,10 @@ def run_migrations_online():
     )
     with connectable.connect() as connection:
         actual_database = connection.execute(text("SELECT current_database()")).scalar_one()
+        # SQLAlchemy 2.x autobegins a transaction for the preflight SELECT.
+        # End it before Alembic configures its own migration transaction;
+        # otherwise the connection context can roll back all migration DDL.
+        connection.commit()
         if not settings.migrations_enabled:
             raise RuntimeError("Alembic migrations are disabled. Set MIGRATIONS_ENABLED=true only for the isolated validation database.")
         if actual_database != settings.migration_database_name:

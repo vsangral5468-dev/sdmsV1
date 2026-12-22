@@ -19,6 +19,20 @@ permissions:
 jobs:
   backend-syntax:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: smartdms
+          POSTGRES_PASSWORD: smartdms
+          POSTGRES_DB: smartdms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smartdms -d smartdms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,16 +65,33 @@ jobs:
       - name: Create isolated CI environment file
         working-directory: backend
         run: |
-          printf '%s\n' 'DATABASE_URL=postgresql://smartdms:smartdms@localhost:5432/smartdms' 'OPENSEARCH_INDEX_DOCUMENTS=smartdms_ci_documents' 'OPENSEARCH_INDEX_CHUNKS=smartdms_ci_chunks' 'SMARTDMS_VAULT_ROOT=./ci-vault' > .env.ci
+          printf '%s\n' 'DATABASE_URL=postgresql://smartdms:smartdms@localhost:5432/smartdms' 'MIGRATIONS_ENABLED=true' 'MIGRATION_DATABASE_NAME=smartdms' 'OPENSEARCH_INDEX_DOCUMENTS=smartdms_ci_documents' 'OPENSEARCH_INDEX_CHUNKS=smartdms_ci_chunks' 'SMARTDMS_VAULT_ROOT=./ci-vault' > .env.ci
       - name: Compile backend and migration modules
-        run: python -m compileall -q backend/app backend/migrations
+        run: python -m compileall -q backend/app backend/migrations backend/scripts
       - name: Validate Alembic migration chain (offline SQL generation)
         working-directory: backend
         env:
           SMARTDMS_ENV_FILE: .env.ci
         run: python -m alembic upgrade --sql heads > /tmp/smartdms-migrations.sql
+      - name: Apply migrations to a fresh PostgreSQL database
+        working-directory: backend
+        env:
+          SMARTDMS_ENV_FILE: .env.ci
+        run: python -m alembic upgrade head
       - name: Run backend tests
         working-directory: backend
         env:
           SMARTDMS_ENV_FILE: .env.ci
         run: python -m pytest -q
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
