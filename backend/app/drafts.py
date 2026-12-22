@@ -12,6 +12,8 @@ Supports:
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import hashlib
+import json
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -39,6 +41,12 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".pptx", ".txt",
 DRAFT_STATUSES = {"DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "DISPATCHED"}
 DRAFT_FORMATS = {"LETTER", "MEMO", "NOTE", "ORDER", "REPORT"}
 REFERENCE_TYPES = {"DAK_RECEIPT", "OFFICE_FILE", "NONE"}
+
+
+class DraftVersionCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    content: str = Field(min_length=1)
+    change_summary: str | None = Field(default=None, max_length=500)
 
 
 def _guard_database(db: Session) -> None:
@@ -496,6 +504,78 @@ def get_draft(
     data["versions"] = [dict(v) for v in versions]
 
     return data
+
+
+@router.post("/{draft_id}/versions", status_code=201)
+def create_draft_version(
+    draft_id: str,
+    payload: DraftVersionCreate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.update")
+    draft = db.execute(text("""
+        SELECT id, draft_status, current_version_id, created_by_user_id
+        FROM public.drafts WHERE id::text=:id FOR UPDATE
+    """), {"id": draft_id}).mappings().first()
+    if not draft:
+        raise HTTPException(status_code=404, detail="Draft not found.")
+    if draft["draft_status"] not in {"DRAFT", "WORKING", "REJECTED"}:
+        raise HTTPException(status_code=409, detail="Only a working or returned draft can be revised.")
+    if not payload.content.strip():
+        raise HTTPException(status_code=422, detail="Draft content cannot be empty.")
+
+    try:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                   {"key": f"smartdms-draft-version:{draft_id}"})
+        version_number = db.execute(text("""
+            SELECT COALESCE(MAX(version_number), 0) + 1
+            FROM public.draft_versions WHERE draft_id::text=:did
+        """), {"did": draft_id}).scalar()
+        now = datetime.now(UTC)
+        version_id = str(uuid4())
+        digest = hashlib.sha256(payload.content.encode("utf-8")).hexdigest()
+        version = db.execute(text("""
+            INSERT INTO public.draft_versions
+                (id, draft_id, version_number, version_status, draft_content,
+                 content_plain_text, content_hash, content_hash_sha256,
+                 created_by_user_id, created_at, change_summary, is_immutable)
+            VALUES
+                (:id, :did, :number, 'DRAFT', :content, :plain, :hash, :hash,
+                 :uid, :at, :summary, false)
+            RETURNING id::text AS id, version_number, version_status, created_at,
+                      change_summary, content_hash_sha256
+        """), {
+            "id": version_id, "did": draft_id, "number": int(version_number or 1),
+            "content": payload.content, "plain": payload.content, "hash": digest,
+            "uid": str(user.id), "at": now,
+            "summary": payload.change_summary or "Draft revised",
+        }).mappings().one()
+        db.execute(text("""
+            UPDATE public.drafts
+            SET current_version_id=:vid, draft_status='WORKING', updated_at=:at
+            WHERE id::text=:did
+        """), {"vid": version_id, "at": now, "did": draft_id})
+        db.execute(text("""
+            INSERT INTO public.workflow_events
+                (target_type, target_id, event_type, event_at, after_data)
+            VALUES ('draft', :did, 'DRAFT_VERSION_CREATED', :at, CAST(:after AS jsonb))
+        """), {
+            "did": draft_id, "at": now,
+            "after": json.dumps({
+                "version_id": version_id, "version_number": int(version_number or 1),
+                "actor_user_id": str(user.id), "change_summary": payload.change_summary,
+            }),
+        })
+        db.commit()
+        return dict(version)
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="Draft version could not be saved.") from exc
 
 
 # ==============================================================================
