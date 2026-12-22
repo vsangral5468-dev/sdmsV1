@@ -688,3 +688,42 @@ def remove_recipient(
     )
     db.commit()
     return {"deleted": True}
+
+
+@router.get("/references/contacts")
+def list_draft_contacts(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    q: str = "",
+    limit: int = Query(200, ge=1, le=500),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.read")
+    rows = db.execute(text("""
+        SELECT id::text AS id, contact_name AS name, designation,
+               COALESCE(organization, organization_name) AS organization,
+               COALESCE(identity_scope, 'EXTERNAL') AS identity_scope
+        FROM public.contacts
+        WHERE is_active=true
+          AND (:q='' OR contact_name ILIKE :p OR COALESCE(organization, organization_name, '') ILIKE :p)
+        ORDER BY contact_name LIMIT :limit
+    """), {"q": q, "p": f"%{q}%", "limit": limit}).mappings().all()
+    return {"items": [dict(r) for r in rows]}
+
+
+@router.get("/references/work-tasks")
+def list_draft_work_tasks(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    office_file_id: str,
+    limit: int = Query(300, ge=1, le=500),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.read")
+    rows = db.execute(text("""
+        SELECT id::text AS id, task_number, title, status, office_file_id::text AS office_file_id
+        FROM public.work_tasks
+        WHERE office_file_id::text=:file_id AND upper(status)='APPROVED'
+        ORDER BY created_at DESC LIMIT :limit
+    """), {"file_id": office_file_id, "limit": limit}).mappings().all()
+    return {"items": [dict(r) for r in rows], "count": len(rows)}
