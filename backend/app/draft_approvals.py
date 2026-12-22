@@ -20,7 +20,6 @@ from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/draft-approvals", tags=["Draft Approvals"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 
 class ApprovalRouteCreate(BaseModel):
