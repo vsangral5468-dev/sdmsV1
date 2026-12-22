@@ -1,631 +1,235 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
-interface DraftRecipient { id: string; recipient_name_snapshot: string; designation_snapshot?: string | null; recipient_role?: string | null; }
+type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string };
+type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; created_at: string };
 
-type MasterOption = { id: string; name?: string; unit_name?: string; category_name?: string; subcategory_name?: string; [key: string]: string | number | boolean | null | undefined };
-
-interface Draft {
-  id: string;
-  draft_number: string;
-  draft_title: string;
-  subject?: string;
-  reference_number?: string;
-  reference_type?: string;
-  draft_status: string;
-  draft_format?: string;
-  created_at: string;
-  office_file_number?: string;
-  source_diary_number?: string;
-  section_name?: string;
-  category_name?: string;
-  subcategory_name?: string;
-  priority_name?: string;
-  communication_type_name?: string;
-  recipients?: DraftRecipient[];
-}
-
-interface ReferenceItem {
-  id: string;
-  diary_number?: string;
-  file_number?: string;
-  subject?: string;
-  file_title?: string;
-  sender_name_snapshot?: string;
-}
+const ORIGINS = [
+  { value: "DAK_REPLY", label: "Reply to Registered Correspondence" },
+  { value: "NEW_CORRESPONDENCE", label: "New Correspondence on Office File" },
+  { value: "TASK_RELATED", label: "Draft Related to Work Task" },
+  { value: "OTHER_FILE_RELATED", label: "Other File-Related Correspondence" },
+];
 
 export function Drafts({ toast }: { toast: ToastFn }) {
+  const token = localStorage.getItem("smartdms_access_token") ?? "";
+  const headers = { Authorization: \`Bearer \${token}\` };
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
+  const [sections, setSections] = useState<Item[]>([]);
+  const [files, setFiles] = useState<Item[]>([]);
+  const [daks, setDaks] = useState<Item[]>([]);
+  const [tasks, setTasks] = useState<Item[]>([]);
+  const [contacts, setContacts] = useState<Item[]>([]);
+  const [natures, setNatures] = useState<Item[]>([]);
+  const [priorities, setPriorities] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [selected, setSelected] = useState<Draft | null>(null);
-
-  // Form state
-  const [draftTitle, setDraftTitle] = useState("");
-  const [subject, setSubject] = useState("");
-  const [draftFormat, setDraftFormat] = useState("LETTER");
-  const [referenceType, setReferenceType] = useState("NONE");
-  const [sourceReceiptId, setSourceReceiptId] = useState("");
-  const [officeFileId, setOfficeFileId] = useState("");
-  const [referenceNumber, setReferenceNumber] = useState("");
+  const [origin, setOrigin] = useState("DAK_REPLY");
   const [sectionId, setSectionId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [subcategoryId, setSubcategoryId] = useState("");
+  const [fileId, setFileId] = useState("");
+  const [dakId, setDakId] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [nature, setNature] = useState("");
+  const [pertains, setPertains] = useState<string[]>([]);
+  const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState("");
   const [priorityId, setPriorityId] = useState("");
-  const [communicationTypeId, setCommunicationTypeId] = useState("");
-  const [languageId, setLanguageId] = useState("");
-  const [recipientTypeId, setRecipientTypeId] = useState("");
-  const [enableMultiSign, setEnableMultiSign] = useState(false);
-  const [approvalRequired, setApprovalRequired] = useState(false);
+  const [content, setContent] = useState("");
+  const [approvalRequired, setApprovalRequired] = useState(true);
+  const [search, setSearch] = useState("");
 
-  // Master data
-  const [sections, setSections] = useState<MasterOption[]>([]);
-  const [categories, setCategories] = useState<MasterOption[]>([]);
-  const [subcategories, setSubcategories] = useState<MasterOption[]>([]);
-  const [priorities, setPriorities] = useState<MasterOption[]>([]);
-  const [communicationTypes, setCommunicationTypes] = useState<MasterOption[]>([]);
-  const [languages, setLanguages] = useState<MasterOption[]>([]);
-  const [recipientTypes, setRecipientTypes] = useState<MasterOption[]>([]);
-  const [dakReceipts, setDakReceipts] = useState<ReferenceItem[]>([]);
-  const [officeFiles, setOfficeFiles] = useState<ReferenceItem[]>([]);
+  const request = useCallback(async (path: string) => {
+    const response = await fetch(\`\${API_BASE_URL}\${path}\`, { headers });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || \`Request failed (\${response.status})\`);
+    return response.json();
+  }, [token]);
 
-  useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
-
-  useEffect(() => {
-    if (sectionId) loadCategories(sectionId);
-    else { queueMicrotask(() => { setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId(""); }); }
-  }, [sectionId]);
-
-  useEffect(() => {
-    if (categoryId) loadSubcategories(categoryId);
-    else { queueMicrotask(() => { setSubcategories([]); setSubcategoryId(""); }); }
-  }, [categoryId]);
-
-  async function loadDrafts() {
+  const loadDrafts = useCallback(async () => {
     setLoading(true);
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) { setLoading(false); return; }
     try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setDrafts(data.items || []);
-      }
-    } catch (err) {
-      console.error("Failed to load drafts", err);
-    } finally {
-      setLoading(false);
+      const data = await request(\`/api/drafts?q=\${encodeURIComponent(search)}\`);
+      setDrafts(data.items ?? []);
+    } catch (error) { toast(error instanceof Error ? error.message : "Unable to load drafts.", "error"); }
+    finally { setLoading(false); }
+  }, [request, search, toast]);
+
+  useEffect(() => {
+    void Promise.all([
+      request("/api/drafts/masters/organization-units"),
+      request("/api/drafts/masters/draft-natures"),
+      request("/api/drafts/masters/priority-levels"),
+    ]).then(([s, n, p]) => { setSections(s.items ?? []); setNatures(n.items ?? []); setPriorities(p.items ?? []); })
+      .catch(error => toast(error instanceof Error ? error.message : "Unable to load draft masters.", "error"));
+    void loadDrafts();
+  }, []);
+
+  const chooseSection = async (id: string) => {
+    setSectionId(id); setFileId(""); setDakId(""); setTaskId(""); setFiles([]); setDaks([]); setTasks([]);
+    if (!id) return;
+    try {
+      const data = await request(\`/api/drafts/references/office-files?section_id=\${encodeURIComponent(id)}&q=\`);
+      setFiles(data.items ?? []);
+    } catch (error) { toast(error instanceof Error ? error.message : "Unable to load Office Files.", "error"); }
+  };
+
+  const chooseFile = async (id: string) => {
+    setFileId(id); setDakId(""); setTaskId(""); setDaks([]); setTasks([]);
+    if (!id) return;
+    try {
+      const [dakData, taskData] = await Promise.all([
+        request(\`/api/drafts/references/dak-receipts?q=\`),
+        request(\`/api/drafts/references/work-tasks?office_file_id=\${encodeURIComponent(id)}\`),
+      ]);
+      setDaks((dakData.items ?? []).filter((item: Item & { office_file_id?: string }) => item.office_file_id === id));
+      setTasks(taskData.items ?? []);
+    } catch (error) { toast(error instanceof Error ? error.message : "Unable to load linked references.", "error"); }
+  };
+
+  const openForm = async () => {
+    setFormOpen(true);
+    try {
+      const data = await request("/api/drafts/references/contacts");
+      setContacts(data.items ?? []);
+    } catch (error) { toast(error instanceof Error ? error.message : "Unable to load contacts.", "error"); }
+  };
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!sectionId || !fileId || !nature || !title.trim() || !content.trim()) {
+      toast("Complete Section, Office File, Draft Nature, Title and Draft Content.", "error"); return;
     }
-  }
-
-  async function loadAllMasters() {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
-    const headers = { 'Authorization': `Bearer ${token}` };
-    const load = async (name: string, setter: (v: MasterOption[]) => void, params = "") => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/drafts/masters/${name}${params}`, { headers });
-        if (res.ok) { const d = await res.json() as { items?: MasterOption[] }; setter(d.items || []); }
-      } catch (err) { console.error(`Failed to load ${name}`, err); }
-    };
-    await Promise.all([
-      load("organization-units", setSections),
-      load("priority-levels", setPriorities),
-      load("communication-types", setCommunicationTypes),
-      load("languages", setLanguages),
-      load("recipient-types", setRecipientTypes),
-    ]);
-  }
-
-  async function loadCategories(sid: string) {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
+    if (origin === "DAK_REPLY" && !dakId) { toast("Select the Registered DAK.", "error"); return; }
+    if (origin === "TASK_RELATED" && !taskId) { toast("Select an approved Work Task.", "error"); return; }
+    setLoading(true);
+    const body = new FormData();
+    body.set("draft_title", title); body.set("subject", subject); body.set("draft_nature", nature);
+    body.set("draft_origin_type", origin); body.set("section_id", sectionId); body.set("office_file_id", fileId);
+    body.set("draft_format", "LETTER"); body.set("reference_type", origin === "DAK_REPLY" ? "DAK_RECEIPT" : "OFFICE_FILE");
+    if (origin === "DAK_REPLY") body.set("source_receipt_id", dakId);
+    if (origin === "TASK_RELATED") body.set("work_task_id", taskId);
+    if (origin === "NEW_CORRESPONDENCE" && referenceNumber.trim()) body.set("reference_number", referenceNumber.trim());
+    if (priorityId) body.set("priority_id", priorityId);
+    body.set("approval_required", String(approvalRequired)); body.set("enable_multi_sign", "false"); body.set("content", content);
+    pertains.forEach(id => body.append("pertains_to_ids", id));
     try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/masters/subject-categories?section_id=${sid}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) { const d = await res.json(); setCategories(d.items || []); }
-    } catch (err) { console.error(err); }
-  }
+      const response = await fetch(\`\${API_BASE_URL}/api/drafts\`, { method: "POST", headers, body });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || \`Draft creation failed (\${response.status})\`);
+      toast(\`Draft \${result.draft_number} created.\`, "success");
+      setFormOpen(false); setTitle(""); setSubject(""); setContent(""); setPertains([]); setReferenceNumber("");
+      await loadDrafts();
+    } catch (error) { toast(error instanceof Error ? error.message : "Draft could not be created.", "error"); }
+    finally { setLoading(false); }
+  };
 
-  async function loadSubcategories(cid: string) {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/masters/subcategories?section_id=${cid}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) { const d = await res.json(); setSubcategories(d.items || []); }
-    } catch (err) { console.error(err); }
-  }
-
-  async function searchDakReceipts(q: string) {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/references/dak-receipts?q=${encodeURIComponent(q)}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) { const d = await res.json(); setDakReceipts(d.items || []); }
-    } catch (err) { console.error(err); }
-  }
-
-  async function searchOfficeFiles(q: string) {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/references/office-files?q=${encodeURIComponent(q)}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) { const d = await res.json(); setOfficeFiles(d.items || []); }
-    } catch (err) { console.error(err); }
-  }
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) { toast("Please sign in again.", "error"); return; }
-
-    setCreating(true);
-    const formData = new FormData();
-    formData.append("draft_title", draftTitle);
-    if (subject) formData.append("subject", subject);
-    formData.append("draft_format", draftFormat);
-    formData.append("reference_type", referenceType);
-    if (referenceType === "DAK_RECEIPT" && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
-    if (referenceType === "OFFICE_FILE" && officeFileId) formData.append("office_file_id", officeFileId);
-    if (referenceNumber) formData.append("reference_number", referenceNumber);
-    if (sectionId) formData.append("section_id", sectionId);
-    if (categoryId) formData.append("category_id", categoryId);
-    if (subcategoryId) formData.append("subcategory_id", subcategoryId);
-    if (priorityId) formData.append("priority_id", priorityId);
-    if (communicationTypeId) formData.append("communication_type_id", communicationTypeId);
-    if (languageId) formData.append("language_id", languageId);
-    if (recipientTypeId) formData.append("recipient_type_id", recipientTypeId);
-    formData.append("enable_multi_sign", String(enableMultiSign));
-    formData.append("approval_required", String(approvalRequired));
-
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts`, {
-        method: "POST",
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: formData,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Failed to create draft");
-      }
-      const data = await res.json();
-      toast(`Draft created: ${data.draft_number}`, "success");
-      resetForm();
-      setFormOpen(false);
-      loadDrafts();
-    } catch (err: unknown) {
-      toast(`Failed: ${err instanceof Error ? err.message : String(err)}`, "error");
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  function resetForm() {
-    setDraftTitle(""); setSubject(""); setDraftFormat("LETTER");
-    setReferenceType("NONE"); setSourceReceiptId(""); setOfficeFileId(""); setReferenceNumber("");
-    setSectionId(""); setCategoryId(""); setSubcategoryId("");
-    setPriorityId(""); setCommunicationTypeId(""); setLanguageId(""); setRecipientTypeId("");
-    setEnableMultiSign(false); setApprovalRequired(false);
-  }
-
-  async function openDetails(draft: Draft) {
-    const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/${draft.id}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSelected(data);
-      }
-    } catch (err) { console.error(err); }
-  }
+  const resetOrigin = (value: string) => { setOrigin(value); setDakId(""); setTaskId(""); setReferenceNumber(""); };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Drafts & Notes</h1>
-        <button
-          onClick={() => setFormOpen(!formOpen)}
-          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-        >
-          {formOpen ? "Close Form" : "+ New Draft"}
-        </button>
-      </div>
+    <div className="page-shell" style={{ maxWidth: 1440, margin: "0 auto", padding: 24 }}>
+      <header className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
+        <div><h1>Drafts &amp; Notes</h1><p>Outgoing correspondence and approval workflow</p></div>
+        <button className="button primary" onClick={() => void openForm()}>{formOpen ? "Form Open" : "+ New Draft"}</button>
+      </header>
 
-      {/* Create Form */}
-      {formOpen && (
-        <div className="bg-white rounded-lg shadow p-6 mb-6 border border-gray-200">
-          <h2 className="text-lg font-semibold mb-4">Create New Draft</h2>
-          <form onSubmit={handleCreate} className="space-y-4">
-            
-            {/* Row 1: Title, Subject, Format */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Draft Title *</label>
-                <input
-                  type="text"
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  required
-                  className="w-full border border-gray-300 rounded px-3 py-2"
-                  placeholder="e.g., Reply to Leave Application"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-3 py-2"
-                  placeholder="Brief subject line"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Draft Format *</label>
-                <select
-                  value={draftFormat}
-                  onChange={(e) => setDraftFormat(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-3 py-2"
-                >
-                  <option value="LETTER">Letter</option>
-                  <option value="MEMO">Memo</option>
-                  <option value="NOTE">Note</option>
-                  <option value="ORDER">Order</option>
-                  <option value="REPORT">Report</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Row 2: Draft For (Reference) */}
-            <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft For (Reference)</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Reference Type</label>
-                  <select
-                    value={referenceType}
-                    onChange={(e) => {
-                      setReferenceType(e.target.value);
-                      setSourceReceiptId("");
-                      setOfficeFileId("");
-                    }}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="NONE">No reference</option>
-                    <option value="DAK_RECEIPT">Incoming Dak (receipt)</option>
-                    <option value="OFFICE_FILE">Office File</option>
-                  </select>
-                </div>
-                {referenceType === "DAK_RECEIPT" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Select Dak Receipt *</label>
-                    <input
-                      type="text"
-                      placeholder="Search by diary number, subject, or sender..."
-                      onChange={(e) => searchDakReceipts(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2 mb-2"
-                    />
-                    <select
-                      value={sourceReceiptId}
-                      onChange={(e) => setSourceReceiptId(e.target.value)}
-                      required
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                    >
-                      <option value="">— Select Dak —</option>
-                      {dakReceipts.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.diary_number} — {r.subject?.slice(0, 60) || "(no subject)"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {referenceType === "OFFICE_FILE" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Select Office File *</label>
-                    <input
-                      type="text"
-                      placeholder="Search by file number or title..."
-                      onChange={(e) => searchOfficeFiles(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2 mb-2"
-                    />
-                    <select
-                      value={officeFileId}
-                      onChange={(e) => setOfficeFileId(e.target.value)}
-                      required
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                    >
-                      <option value="">— Select File —</option>
-                      {officeFiles.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.file_number} — {f.file_title?.slice(0, 60) || "(no title)"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {referenceType === "NONE" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">External Reference Number</label>
-                    <input
-                      type="text"
-                      value={referenceNumber}
-                      onChange={(e) => setReferenceNumber(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                      placeholder="e.g., External letter ref, case number"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Row 3: Section / Category / Subcategory */}
-            <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Classification</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
-                  <select
-                    value={sectionId}
-                    onChange={(e) => setSectionId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select Section —</option>
-                    {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-                  <select
-                    value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                    disabled={!sectionId}
-                    className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100"
-                  >
-                    <option value="">— Select Category —</option>
-                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Subcategory</label>
-                  <select
-                    value={subcategoryId}
-                    onChange={(e) => setSubcategoryId(e.target.value)}
-                    disabled={!categoryId}
-                    className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100"
-                  >
-                    <option value="">— Select Subcategory —</option>
-                    {subcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Row 4: Communication / Priority / Language / Recipient Type */}
-            <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Correspondence Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Communication Type</label>
-                  <select
-                    value={communicationTypeId}
-                    onChange={(e) => setCommunicationTypeId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select —</option>
-                    {communicationTypes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
-                  <select
-                    value={priorityId}
-                    onChange={(e) => setPriorityId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select —</option>
-                    {priorities.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
-                  <select
-                    value={languageId}
-                    onChange={(e) => setLanguageId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select —</option>
-                    {languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Recipient Type</label>
-                  <select
-                    value={recipientTypeId}
-                    onChange={(e) => setRecipientTypeId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select —</option>
-                    {recipientTypes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Row 5: Flags */}
-            <div className="border-t pt-4 flex gap-6">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={enableMultiSign}
-                  onChange={(e) => setEnableMultiSign(e.target.checked)}
-                />
-                <span className="text-sm">Enable multi-sign</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={approvalRequired}
-                  onChange={(e) => setApprovalRequired(e.target.checked)}
-                />
-                <span className="text-sm">Approval required</span>
-              </label>
-            </div>
-
-            {/* Submit */}
-            <div className="border-t pt-4 flex gap-3">
-              <button
-                type="submit"
-                disabled={creating || !draftTitle}
-                className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 disabled:bg-gray-400"
-              >
-                {creating ? "Creating..." : "Create Draft"}
-              </button>
-              <button
-                type="button"
-                onClick={() => { resetForm(); setFormOpen(false); }}
-                className="bg-gray-200 text-gray-700 px-6 py-2 rounded hover:bg-gray-300"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
+      {formOpen && <section className="panel" style={{ marginTop: 20, padding: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h2>Create New Draft</h2><button className="button secondary" type="button" onClick={() => setFormOpen(false)}>Close Form</button>
         </div>
-      )}
-
-      {/* Drafts List */}
-      <div className="bg-white rounded-lg shadow border border-gray-200">
-        <div className="p-4 border-b flex justify-between items-center">
-          <h2 className="text-lg font-semibold">All Drafts ({drafts.length})</h2>
-          <button onClick={loadDrafts} className="text-sm text-blue-600 hover:underline">Refresh</button>
-        </div>
-        {loading ? (
-          <div className="p-8 text-center text-gray-500">Loading...</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3">Draft Number</th>
-                  <th className="px-4 py-3">Title / Subject</th>
-                  <th className="px-4 py-3">Reference</th>
-                  <th className="px-4 py-3">Section</th>
-                  <th className="px-4 py-3">Priority</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Created</th>
-                  <th className="px-4 py-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {drafts.map((d) => (
-                  <tr key={d.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-mono text-xs">{d.draft_number}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{d.draft_title}</div>
-                      {d.subject && <div className="text-xs text-gray-500">{d.subject}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {d.reference_type === "DAK_RECEIPT" && d.source_diary_number && (
-                        <span className="text-blue-700">Dak: {d.source_diary_number}</span>
-                      )}
-                      {d.reference_type === "OFFICE_FILE" && d.office_file_number && (
-                        <span className="text-green-700">File: {d.office_file_number}</span>
-                      )}
-                      {d.reference_type === "NONE" && d.reference_number && (
-                        <span className="text-gray-600">Ref: {d.reference_number}</span>
-                      )}
-                      {d.reference_type === "NONE" && !d.reference_number && (
-                        <span className="text-gray-400">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">{d.section_name || "—"}</td>
-                    <td className="px-4 py-3">{d.priority_name || "—"}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        d.draft_status === "DRAFT" ? "bg-gray-100 text-gray-800" :
-                        d.draft_status === "PENDING_APPROVAL" ? "bg-yellow-100 text-yellow-800" :
-                        d.draft_status === "APPROVED" ? "bg-green-100 text-green-800" :
-                        d.draft_status === "DISPATCHED" ? "bg-blue-100 text-blue-800" :
-                        "bg-red-100 text-red-800"
-                      }`}>
-                        {d.draft_status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs">{new Date(d.created_at).toLocaleDateString()}</td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => openDetails(d)}
-                        className="text-blue-600 hover:underline text-xs"
-                      >
-                        Open
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {drafts.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-gray-500">
-                      No drafts yet. Click "+ New Draft" to create one.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        <form onSubmit={submit} style={{ display: "grid", gap: 18 }}>
+          <div className="form-section">
+            <h3>Step 1 — Select Section *</h3>
+            <select className="input" value={sectionId} required onChange={e => void chooseSection(e.target.value)}>
+              <option value="">— Select Section —</option>{sections.map(s => <option key={s.id} value={s.id}>{s.name ?? s.unit_name}</option>)}
+            </select>
           </div>
-        )}
-      </div>
 
-      {/* Detail Panel */}
-      {selected && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h2 className="text-xl font-bold">{selected.draft_title}</h2>
-                <p className="text-sm text-gray-500 font-mono">{selected.draft_number}</p>
-              </div>
-              <button onClick={() => setSelected(null)} className="text-gray-500 hover:text-gray-700 text-2xl">×</button>
-            </div>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><strong>Subject:</strong> {selected.subject || "—"}</div>
-              <div><strong>Format:</strong> {selected.draft_format}</div>
-              <div><strong>Section:</strong> {selected.section_name || "—"}</div>
-              <div><strong>Category:</strong> {selected.category_name || "—"}</div>
-              <div><strong>Subcategory:</strong> {selected.subcategory_name || "—"}</div>
-              <div><strong>Priority:</strong> {selected.priority_name || "—"}</div>
-              <div><strong>Communication:</strong> {selected.communication_type_name || "—"}</div>
-              <div><strong>Status:</strong> {selected.draft_status}</div>
-            </div>
-            {selected.recipients && selected.recipients.length > 0 && (
-              <div className="mt-4">
-                <h3 className="font-semibold mb-2">Recipients ({selected.recipients.length})</h3>
-                <ul className="text-sm space-y-1">
-                  {selected.recipients.map(r => (
-                    <li key={r.id} className="border-l-2 border-blue-400 pl-2">
-                      {r.recipient_name_snapshot} {r.designation_snapshot && `(${r.designation_snapshot})`}
-                      <span className="text-gray-500 ml-2">[{r.recipient_role}]</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          <div className="form-section">
+            <h3>Step 2 — Drafting Type *</h3>
+            <select className="input" value={origin} onChange={e => resetOrigin(e.target.value)}>
+              {ORIGINS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <label>Office File *</label>
+            <select className="input" value={fileId} required disabled={!sectionId} onChange={e => void chooseFile(e.target.value)}>
+              <option value="">— Select Office File —</option>{files.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
+            </select>
+            {origin === "DAK_REPLY" && <>
+              <label>Registered DAK *</label>
+              <select className="input" value={dakId} required onChange={e => setDakId(e.target.value)}>
+                <option value="">— Select Registered DAK —</option>{daks.map(d => <option key={d.id} value={d.id}>{d.diary_number} — {d.subject}</option>)}
+              </select>
+            </>}
+            {origin === "TASK_RELATED" && <>
+              <label>Approved Work Task *</label>
+              <select className="input" value={taskId} required onChange={e => setTaskId(e.target.value)}>
+                <option value="">— Select approved task from this Office File —</option>{tasks.map(t => <option key={t.id} value={t.id}>#{t.task_number} — {t.title} ({t.status})</option>)}
+              </select>
+            </>}
+            {origin === "NEW_CORRESPONDENCE" && <>
+              <label>Reference No. (Optional)</label>
+              <input className="input" value={referenceNumber} onChange={e => setReferenceNumber(e.target.value)} placeholder="Enter optional reference number" />
+            </>}
           </div>
+
+          <div className="form-section">
+            <h3>Draft Nature *</h3>
+            <select className="input" value={nature} required onChange={e => setNature(e.target.value)}>
+              <option value="">— Select Draft Nature —</option>{natures.map(n => <option key={n.id} value={n.name}>{n.name}</option>)}
+            </select>
+          </div>
+
+          <div className="form-section">
+            <h3>Pertains To (Internal / External Contacts)</h3>
+            <p>Search and select multiple contacts. No keyboard shortcut is required.</p>
+            <input className="input" placeholder="Search contacts…" value={search} onChange={e => setSearch(e.target.value)} />
+            <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 10 }}>
+              {contacts.filter(c => \`\${c.name} \${c.designation ?? ""} \${c.organization ?? ""}\`.toLowerCase().includes(search.toLowerCase())).map(c =>
+                <label key={c.id} style={{ display: "flex", gap: 10, padding: 6, alignItems: "center" }}>
+                  <input type="checkbox" checked={pertains.includes(c.id)} onChange={e => setPertains(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))} />
+                  <span>{c.name} {c.designation ? \`— \${c.designation}\` : ""} <small>({c.identity_scope ?? "EXTERNAL"}{c.organization ? \` · \${c.organization}\` : ""})</small></span>
+                </label>
+              )}
+              {contacts.length === 0 && <p>No contacts available.</p>}
+            </div>
+            <small>{pertains.length} contact(s) selected.</small>
+          </div>
+
+          <div className="form-section">
+            <h3>Draft Details</h3>
+            <label>Draft Title *</label><input className="input" required maxLength={500} value={title} onChange={e => setTitle(e.target.value)} />
+            <label>Subject</label><input className="input" value={subject} onChange={e => setSubject(e.target.value)} />
+            <label>Priority</label><select className="input" value={priorityId} onChange={e => setPriorityId(e.target.value)}>
+              <option value="">— Select Priority —</option>{priorities.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <label>Draft Content *</label><textarea className="input" required rows={14} value={content} onChange={e => setContent(e.target.value)} placeholder="Write or paste draft content here…" />
+          </div>
+
+          <label style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <input type="checkbox" checked={approvalRequired} onChange={e => setApprovalRequired(e.target.checked)} /> Approval required
+          </label>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button className="button primary" disabled={loading}>{loading ? "Saving…" : "Create Draft"}</button>
+            <button className="button secondary" type="button" onClick={() => setFormOpen(false)}>Cancel</button>
+          </div>
+        </form>
+      </section>}
+
+      <section className="panel" style={{ marginTop: 22 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 18 }}>
+          <h2>All Drafts ({drafts.length})</h2><button className="button secondary" onClick={() => void loadDrafts()}>Refresh</button>
         </div>
-      )}
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table" style={{ width: "100%" }}>
+            <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
+            <tbody>{drafts.map(d => <tr key={d.id}>
+              <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong><br />{d.subject}</td>
+              <td>{d.office_file_number ?? "Office File"}{d.source_diary_number ? \` · \${d.source_diary_number}\` : ""}{d.work_task_id ? \` · Task \${d.work_task_id}\` : ""}</td>
+              <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td>
+            </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
