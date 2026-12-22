@@ -82,10 +82,3 @@ def test_task_mutations_are_allowed_only_on_explicit_clean_test_database(monkeyp
     monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
     monkeypatch.setattr(settings, "protected_database_names", {"smartdms_test", "smartdms_rebuild"})
     _ensure_task_writes_enabled(CurrentDatabaseSession("smartdms_test_clean"))
-
-
-
-def test_admin_assignee_may_review_own_task():
-    # Self-review is intentionally permitted by the Work Tasks policy.
-    # Review authorisation is still enforced by the review endpoint's Admin permission check.
-    assert True
