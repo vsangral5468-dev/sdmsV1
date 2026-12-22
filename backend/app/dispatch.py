@@ -398,8 +398,18 @@ def create_dispatch(
             text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
             {"k": f"smartdms-communication:{communication_prefix}:{now.year}"},
         )
-        last_communication = db.execute(text("""
-            SELECT MAX(NULLIF(regexp_replace(communication_number, '^.*/([0-9]+)
+        last_communication = db.execute(
+            text("""
+                SELECT MAX(split_part(communication_number, '/', 3)::bigint)
+                FROM public.dispatches
+                WHERE communication_number LIKE :pattern
+            """),
+            {"pattern": f"{communication_prefix}/{now.year}/%"},
+        ).scalar()
+        communication_number = f"{communication_prefix}/{now.year}/{int(last_communication or 0) + 1:06d}"
+
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
             {"k": f"smartdms-dispatch:{prefix}:{now.year}"},
         )
 
