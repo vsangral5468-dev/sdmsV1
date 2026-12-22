@@ -265,6 +265,27 @@ def list_dak_receipts_for_reference(
 
 
 
+
+@router.get("/references/work-tasks")
+def list_work_tasks_for_draft(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    office_file_id: str,
+    q: str = "",
+    limit: int = Query(100, ge=1, le=200),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.read")
+    rows = db.execute(text("""
+        SELECT id::text AS id, task_number, title, status
+        FROM public.work_tasks
+        WHERE office_file_id::text=:fid
+          AND (:q='' OR task_number ILIKE :pattern OR title ILIKE :pattern)
+        ORDER BY created_at DESC LIMIT :limit
+    """), {"fid": office_file_id, "q": q, "pattern": f"%{q}%", "limit": limit}).mappings().all()
+    return {"items": [dict(r) for r in rows]}
+
+
 @router.get("/references/contacts")
 def list_contacts_for_draft(
     db: Annotated[Session, Depends(get_db)],
