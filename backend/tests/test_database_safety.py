@@ -62,3 +62,23 @@ def test_rebuild_database_remains_the_default_target(monkeypatch):
     database_safety.require_configured_database(
         FakeSession("smartdms_rebuild"), "draft operation"
     )
+
+
+
+def test_protected_rebuild_database_is_blocked_even_when_selected(monkeypatch):
+    monkeypatch.setattr(
+        database_safety,
+        "settings",
+        SimpleNamespace(
+            database_url="postgresql://user:pass@localhost/smartdms_rebuild",
+            protected_database_names={"smartdms_rebuild", "smartdms_test"},
+        ),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        database_safety.require_configured_database(
+            FakeSession("smartdms_rebuild"), "receipt operation"
+        )
+
+    assert exc.value.status_code == 503
+    assert "protected databases" in exc.value.detail
