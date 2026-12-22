@@ -499,34 +499,21 @@ def create_dispatch(
         )
 
     now = datetime.now(UTC)
-    communication_type = db.execute(text("""
-        SELECT ct.type_name, ct.code
-        FROM public.communication_types ct
-        WHERE ct.id::text=:id
-    """), {"id": draft["communication_type_id"]}).mappings().first() if draft.get("communication_type_id") else None
-    communication_label = (communication_type.get("code") or communication_type.get("type_name") or "CORR") if communication_type else "CORR"
-    communication_prefix = re.sub(r"[^A-Z0-9]+", "-", str(communication_label).upper()).strip("-") or "CORR"
-    receipt_info = db.execute(text("""
-        SELECT dr.diary_received_date, dr.created_for_user_id, dr.letter_reference_number,
-               dm.mode_name AS received_mode
-        FROM public.document_receipts dr
-        LEFT JOIN public.delivery_modes dm ON dm.id::text=dr.delivery_mode_id::text
-        WHERE dr.id::text=:rid
-    """), {"rid": draft["source_receipt_id"]}).mappings().first() if draft.get("source_receipt_id") else None
-    try:
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-            {"k": f"smartdms-communication:{communication_prefix}:{now.year}"},
-        )
-        last_communication = db.execute(
-            text("""
-                SELECT MAX(split_part(communication_number, '/', 3)::bigint)
-                FROM public.dispatches
-                WHERE communication_number LIKE :pattern
-            """),
-            {"pattern": f"{communication_prefix}/{now.year}/%"},
-        ).scalar()
-        communication_number = f"{communication_prefix}/{now.year}/{int(last_communication or 0) + 1:06d}"
+    register_row = db.execute(text("""
+        SELECT communication_number, communication_date, received_mode,
+               received_date, assigned_to_user_id, reference_no,
+               previous_reference_no
+        FROM public.draft_dispatch_register
+        WHERE draft_id::text=:did AND is_deleted=false
+        FOR UPDATE
+    """), {"did": payload.draft_id}).mappings().first()
+    if not register_row:
+        raise HTTPException(409, "Approved draft has no active correspondence register entry.")
+    if not register_row["communication_date"]:
+        raise HTTPException(409, "Enter the manual Communication Date in the Dispatch Register before physical dispatch.")
+    if not register_row["communication_number"]:
+        raise HTTPException(409, "Correspondence number is missing from the Dispatch Register.")
+    communication_number = register_row["communication_number"]
 
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
@@ -582,13 +569,13 @@ def create_dispatch(
                     "ref": payload.delivery_reference,
                     "remarks": payload.delivery_remarks,
                     "communication_number": communication_number,
-                    "communication_date": now.date(),
-                    "received_mode": receipt_info["received_mode"] if receipt_info else None,
-                    "received_date": receipt_info["diary_received_date"] if receipt_info else None,
-                    "assigned_to_user_id": receipt_info["created_for_user_id"] if receipt_info else None,
+                    "communication_date": register_row["communication_date"],
+                    "received_mode": register_row["received_mode"],
+                    "received_date": register_row["received_date"],
+                    "assigned_to_user_id": register_row["assigned_to_user_id"],
                     "disposed_by_user_id": str(user.id),
                     "disposed_date": now.date(),
-                    "previous_reference_no": (receipt_info["letter_reference_number"] if receipt_info else draft.get("reference_number")),
+                    "previous_reference_no": register_row["previous_reference_no"],
                 },
             )
             .mappings()
