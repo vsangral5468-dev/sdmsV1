@@ -507,7 +507,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       case 'ASSIGNED': return [{ action: 'acknowledge', label: 'Acknowledge' }];
       case 'ACKNOWLEDGED': return [{ action: 'start', label: 'Start work' }];
       case 'IN_PROGRESS': return [{ action: 'block', label: 'Mark blocked' }, { action: 'submit', label: 'Submit for review', tone: 'primary' }];
-      case 'SUBMITTED': return isAdmin ? [
+      case 'SUBMITTED': return isAdmin && task.assigned_to_user_id !== user.id ? [
         { action: 'return', label: 'Return for changes', tone: 'secondary' },
         { action: 'reject', label: 'Reject task', tone: 'secondary' },
         { action: 'park', label: 'Park for later' },
@@ -698,7 +698,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
           <label>Assign to <span className="required-mark">*</span>
             <select value={assignee} onChange={event => setAssignee(event.target.value)} required disabled={loadingUsers || !!usersError}>
               <option value="">{loadingUsers ? 'Loading active users…' : 'Select an Admin or user'}</option>
-              {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} — {item.username}{item.roles?.length ? ` (${item.roles.join(', ')})` : ''}</option>)}
+              {users.map(item => <option key={item.id} value={item.id}>{item.display_name || item.username} — {item.username}{item.roles?.length ? ` (${item.roles.join(', ')})` : ''}{item.id === user.id ? ' (You)' : ''}</option>)}
             </select>
           </label>
           <label>Due date and time
@@ -745,7 +745,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
               <thead><tr><th>TASK</th><th>ASSIGNED TO</th><th>PRIORITY</th><th>STATUS</th><th>DUE</th><th>CREATED</th><th>DETAILS</th></tr></thead>
               <tbody>{filteredTasks.map(task => (
                 <tr key={task.id}>
-                  <td><b>{task.task_number ? `TASK-${task.task_number}` : task.id.slice(0, 8).toUpperCase()}</b><small>{task.title}</small></td>
+                  <td><b>{task.task_number ? `#${task.task_number}` : task.id.slice(0, 8).toUpperCase()}</b><small>{task.title}</small></td>
                   <td>{userLabel(task.assigned_to_user_id)}</td>
                   <td><Badge tone={priorityTone(task.priority)}>{task.priority || 'NORMAL'}</Badge></td>
                   <td><Badge tone={statusTone(task.status)}>{(task.status || 'UNKNOWN').replaceAll('_', ' ')}</Badge></td>
@@ -760,7 +760,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       </section>
       {selectedTask && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setSelectedTask(null); setTaskDetail(null); } }}>
         <section className="modal wide task-detail-modal" role="dialog" aria-modal="true" aria-labelledby="task-detail-title">
-          <div className="modal-head"><div><small>TASK RECORD</small><h2 id="task-detail-title">{selectedTask.task_number ? `TASK-${selectedTask.task_number}` : selectedTask.id}</h2></div><button className="icon-button" type="button" onClick={() => { setSelectedTask(null); setTaskDetail(null); }} aria-label="Close task details">×</button></div>
+          <div className="modal-head"><div><small>TASK RECORD</small><h2 id="task-detail-title">{selectedTask.task_number ? `#${selectedTask.task_number}` : selectedTask.id}</h2></div><button className="icon-button" type="button" onClick={() => { setSelectedTask(null); setTaskDetail(null); }} aria-label="Close task details">×</button></div>
           <div className="modal-body">
             {detailLoading ? <div className="empty-state"><b>Loading task details…</b></div> : <>
               <div className="task-detail-title"><h3>{(taskDetail ?? selectedTask).title}</h3><Badge tone={statusTone((taskDetail ?? selectedTask).status)}>{((taskDetail ?? selectedTask).status || 'UNKNOWN').replaceAll('_', ' ')}</Badge></div>
@@ -786,7 +786,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
               </section>
               <section className="panel task-detail-section">
                 <div className="panel-heading"><div><h3>Notes and progress</h3></div><Badge>{taskDetail?.notes?.length ?? 0} notes</Badge></div>
-                {!isAdmin && <form className="task-note-form" onSubmit={addNote}>
+                {(!isAdmin || (taskDetail ?? selectedTask).assigned_to_user_id === user.id) && <form className="task-note-form" onSubmit={addNote}>
                   <label>Note type<select value={noteType} onChange={event => setNoteType(event.target.value as TaskNote['note_type'])}><option value="PROGRESS">Progress</option><option value="QUESTION">Question to admin</option><option value="BLOCKER">Blocker</option><option value="RESPONSE">Response</option></select></label>
                   <label>Note <textarea value={noteText} onChange={event => setNoteText(event.target.value)} rows={2} maxLength={10000} required placeholder="Record progress, a question or a blocker." /></label>
                   <label style={{ marginTop: '10px', display: 'block' }}>
