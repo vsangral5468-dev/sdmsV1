@@ -22,6 +22,7 @@ export function DraftsAndNotes({ toast }: { toast: ToastFn }) {
         Office Notes
       </button>
     </div>
-    {tab === "drafts" ? <Drafts toast={toast} /> : <OfficeNotesWorkspace toast={toast} />}
+    <div className={tab === "drafts" ? "" : "hidden"}><Drafts toast={toast} /></div>
+    <div className={tab === "notes" ? "" : "hidden"}><OfficeNotesWorkspace toast={toast} /></div>
   </div>;
 }
