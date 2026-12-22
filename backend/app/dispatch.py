@@ -129,6 +129,7 @@ def dispatch_lookups(
         SELECT d.id::text AS id, d.draft_number, d.draft_title, d.draft_status,
                d.current_version_id::text AS current_version_id
         FROM public.drafts d
+        JOIN public.draft_dispatch_register rr ON rr.draft_id::text=d.id::text AND rr.is_deleted=false
         WHERE d.draft_status = 'APPROVED'
         ORDER BY d.updated_at DESC
         LIMIT 200
