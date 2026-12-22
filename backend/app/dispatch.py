@@ -234,7 +234,9 @@ def update_dispatch_register(
     if not current:
         raise HTTPException(status_code=404, detail="Dispatch register entry not found.")
     values = payload.model_dump()
-    values["remarks"] = values.pop("remarks")
+    for key, value in values.items():
+        if isinstance(value, str) and not value.strip():
+            values[key] = None
     db.execute(text("""
         UPDATE public.dispatches SET
             communication_number=:communication_number,
