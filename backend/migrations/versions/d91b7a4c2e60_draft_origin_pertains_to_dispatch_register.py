@@ -14,6 +14,7 @@ depends_on = None
 
 def upgrade() -> None:
     op.alter_column("drafts", "draft_nature", existing_type=sa.String(length=20), type_=sa.String(length=50), existing_nullable=False)
+    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Text(), nullable=True)
     op.add_column("drafts", sa.Column("origin_type", sa.String(40), nullable=True))
     op.add_column("drafts", sa.Column("linked_work_task_id", sa.Text(), nullable=True))
     op.execute("""
@@ -82,6 +83,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Text(), nullable=False)
     op.alter_column("drafts", "draft_nature", existing_type=sa.String(length=50), type_=sa.String(length=20), existing_nullable=False)
     op.drop_index("ix_dispatches_register_active", table_name="dispatches")
     for column in ("deleted_by_user_id", "deleted_at", "is_deleted", "previous_reference_no",
