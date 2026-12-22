@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/contacts", tags=["Contacts"])
 EXPECTED_DATABASE = "smartdms_rebuild"
@@ -76,12 +77,8 @@ class ContactUpdate(BaseModel):
 
 
 def _guard_database(db: Session) -> None:
-    name = db.execute(text("SELECT current_database()")).scalar_one()
-    if name != EXPECTED_DATABASE:
-        raise HTTPException(
-            503,
-            f"Safety guard: expected {EXPECTED_DATABASE}; configured database is {name}.",
-        )
+    require_configured_database(db, "contacts operation")
+
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
