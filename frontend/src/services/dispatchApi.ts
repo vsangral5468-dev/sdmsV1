@@ -10,11 +10,13 @@ export type ApprovedDraft = {
 
 export type DispatchMode = { id: string; mode_name: string };
 export type AssetOption = { id: string; title: string };
+export type DispatchUser = { id: string; display_name: string };
 
 export type DispatchLookups = {
   approved_drafts: ApprovedDraft[];
   dispatch_modes: DispatchMode[];
   assets: AssetOption[];
+  users: DispatchUser[];
 };
 
 export type DispatchRecipientInput = {
@@ -52,6 +54,8 @@ export type DispatchRow = {
   received_date?: string | null;
   assigned_to_user_id?: string | null;
   disposed_by_user_id?: string | null;
+  assigned_to_name?: string | null;
+  disposed_by_name?: string | null;
   disposed_date?: string | null;
   previous_reference_no?: string | null;
   remarks?: string | null;
