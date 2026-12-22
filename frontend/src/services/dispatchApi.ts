@@ -39,6 +39,7 @@ export type CreateDispatch = {
 
 export type DispatchRow = {
   id: string;
+  dispatch_id?: string | null;
   dispatch_number: string;
   dispatch_mode: string;
   dispatch_status: string;
