@@ -70,6 +70,12 @@ def _guard_database(db: Session) -> None:
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
+    legacy_role = db.execute(
+        text("SELECT role FROM public.users WHERE id=:uid"),
+        {"uid": user.id},
+    ).scalar()
+    if str(legacy_role or "").strip().lower() in {"admin", "system_admin", "super_admin"}:
+        return
     granted = set(
         db.execute(
             text("""
