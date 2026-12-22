@@ -9,7 +9,7 @@ try:
 
     # This script is strictly read-only. Allow the two known protected databases
     # for schema inspection; this does not enable migrations or application writes.
-    allowed_databases = {"smartdms_test", "smartdms_rebuild"}
+    allowed_databases = {"smartdms_test", "smartdms_test_clean", "smartdms_rebuild"}
     if database not in allowed_databases:
         raise RuntimeError(
             f"SAFETY STOP: database {database!r} is not in the read-only inspection allowlist"
