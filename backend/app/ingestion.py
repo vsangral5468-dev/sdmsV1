@@ -378,6 +378,8 @@ async def upload_and_index(
         version = db.execute(text("""
             SELECT dv.id::text AS id, dv.draft_id::text AS draft_id,
                    dv.is_immutable, d.draft_status, d.office_file_id::text AS office_file_id,
+                   d.section_id::text AS section_id, d.category_id::text AS category_id,
+                   d.subcategory_id::text AS subcategory_id,
                    d.created_by_user_id::text AS created_by_user_id
             FROM public.draft_versions dv
             JOIN public.drafts d ON d.id::text=dv.draft_id::text
@@ -402,9 +404,9 @@ async def upload_and_index(
         draft_id_for_attachment = str(version["draft_id"])
         draft_version_id_for_attachment = normalized_context_id
         office_file_id = str(version["office_file_id"])
-        section_id = db.execute(text("""
-            SELECT section_id::text FROM public.office_files WHERE id::text=:fid
-        """), {"fid": office_file_id}).scalar()
+        section_id = str(version["section_id"]) if version["section_id"] else None
+        category_id = str(version["category_id"]) if version["category_id"] else None
+        subcategory_id = str(version["subcategory_id"]) if version["subcategory_id"] else None
 
     elif context_type == "OFFICE_NOTE":
         try:
