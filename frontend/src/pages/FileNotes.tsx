@@ -231,7 +231,7 @@ export function FileNotes({ fileId, toast }: Props) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
               <strong>
                 Note {note.note_number}{note.note_title ? ` — ${note.note_title}` : ""}
-                <span className="dak-muted"> · {note.note_type}</span>
+                <span className="dak-muted"> · {note.note_type === "YELLOW" ? "Yellow Note" : "Green Note"}</span>
               </strong>
               <span className="dak-status">{STATUS_LABEL[note.note_status] ?? note.note_status}</span>
             </div>
