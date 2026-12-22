@@ -602,16 +602,16 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                       {d.subject && <div className="text-xs text-gray-500">{d.subject}</div>}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {d.reference_type === "DAK_RECEIPT" && d.source_diary_number && (
-                        <span className="text-blue-700">Dak: {d.source_diary_number}</span>
+                      {d.office_file_number && (
+                        <span className="block text-green-700">File: {d.office_file_number}</span>
                       )}
-                      {d.reference_type === "OFFICE_FILE" && d.office_file_number && (
-                        <span className="text-green-700">File: {d.office_file_number}</span>
+                      {d.source_diary_number && (
+                        <span className="block text-blue-700">DAK: {d.source_diary_number}</span>
                       )}
-                      {d.reference_type === "NONE" && d.reference_number && (
+                      {!d.office_file_number && !d.source_diary_number && d.reference_number && (
                         <span className="text-gray-600">Ref: {d.reference_number}</span>
                       )}
-                      {d.reference_type === "NONE" && !d.reference_number && (
+                      {!d.office_file_number && !d.source_diary_number && !d.reference_number && (
                         <span className="text-gray-400">—</span>
                       )}
                     </td>
