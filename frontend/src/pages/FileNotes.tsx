@@ -251,7 +251,7 @@ export function FileNotes({ fileId, toast }: Props) {
                 {note.content_plain_text ?? "(no content)"}
               </div>
               <div className="dak-muted" style={{ fontSize: "0.8rem" }}>
-                Created {displayDate(note.created_at)}
+                Created {displayDate(note.created_at)}{note.created_by_name ? ` by ${note.created_by_name}` : ""}
                 {note.sent_at ? ` · Submitted ${displayDate(note.sent_at)}` : ""}
                 {note.confirmed_at ? ` · Confirmed ${displayDate(note.confirmed_at)}` : ""}
                 {note.version_number ? ` · Current v${note.version_number}` : ""}
@@ -307,7 +307,7 @@ export function FileNotes({ fileId, toast }: Props) {
                 {(historyByNote[note.id] ?? []).map(version => (
                   <div key={version.id} style={{ padding: "0.5rem 0", borderBottom: "1px solid #e2e8f0" }}>
                     <b>Version {version.version_number}</b>
-                    <span className="dak-muted"> · {displayDate(version.created_at)} · {version.is_finalized ? "Finalized" : "Working"}</span>
+                    <span className="dak-muted"> · {displayDate(version.created_at)} · {version.is_finalized ? `Finalized${version.finalized_by_name ? ` by ${version.finalized_by_name}` : ""}` : `Working${version.created_by_name ? ` by ${version.created_by_name}` : ""}`}</span>
                     {version.change_summary && <div className="dak-muted">{version.change_summary}</div>}
                   </div>
                 ))}
