@@ -126,13 +126,14 @@ def _ensure_dispatch_register(db: Session, draft_id: str) -> None:
     info = db.execute(text("""
         SELECT d.id, d.subject, d.reference_number, d.communication_type_id,
                f.file_number, f.file_title, f.previous_reference,
-               r.diary_received_date, r.created_for_user_id,
+               r.diary_received_date, COALESCE(r.created_for_user_id, wt.assigned_to_user_id) AS assigned_to_user_id,
                r.letter_reference_number, dm.mode_name AS received_mode,
                ct.type_name, ct.code
         FROM public.drafts d
         LEFT JOIN public.office_files f ON f.id::text=d.office_file_id::text
         LEFT JOIN public.document_receipts r ON r.id::text=d.source_receipt_id::text
         LEFT JOIN public.delivery_modes dm ON dm.id::text=r.delivery_mode_id::text
+        LEFT JOIN public.work_tasks wt ON wt.id::text=d.linked_work_task_id::text
         LEFT JOIN public.communication_types ct ON ct.id::text=d.communication_type_id::text
         WHERE d.id::text=:did
     """), {"did": draft_id}).mappings().first()
