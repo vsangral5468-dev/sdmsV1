@@ -66,6 +66,7 @@ type TaskAttachment = {
   file_size_bytes?: number;
   created_at?: string;
   retention_type?: string;
+  attachment_category?: 'ADMIN_TASK' | 'EMPLOYEE_WORK' | string;
   open_path?: string;
 };
 type AdminPrivateNote = {
@@ -875,7 +876,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                 <div className="panel-heading"><div><h3>Task attachments</h3></div><Badge>{taskAttachments.length}</Badge></div>
                 {attachmentsLoading ? <div className="empty-state compact"><p>Loading attachments…</p></div>
                   : taskAttachments.length === 0 ? <div className="empty-state compact"><p>No task attachments listed.</p></div>
-                  : <div className="task-note-list">{taskAttachments.map(file => <article className="task-note-item" key={file.id}><div><b>{file.original_filename || file.document_asset_id}</b><small>{formatDate(file.created_at)} · {file.retention_type || 'Retention not set'}</small></div><button type="button" className="button secondary" onClick={() => openProtectedFile(file.open_path || `/api/ingestion/files/${file.document_asset_id}`)}>Open file</button></article>)}</div>}
+                  : <div className="task-note-list">{taskAttachments.map(file => <article className="task-note-item" key={file.id}><div><b>{file.original_filename || file.document_asset_id}</b><small>{(file.attachment_category || 'TASK_ATTACHMENT').replaceAll('_', ' ')} · {formatDate(file.created_at)} · {file.retention_type || 'Retention not set'}</small></div><button type="button" className="button secondary" onClick={() => openProtectedFile(file.open_path || `/api/ingestion/files/${file.document_asset_id}`)}>Open file</button></article>)}</div>}
               </section>
               <section className="panel task-detail-section">
                 <div className="panel-heading"><div><h3>Event history</h3></div><Badge>{taskDetail?.events?.length ?? 0} events</Badge></div>
