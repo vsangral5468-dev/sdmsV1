@@ -889,9 +889,19 @@ def list_task_attachments(
         SELECT ta.id, ta.document_asset_id,
                cd.original_filename, cd.mime_type, cd.file_size_bytes,
                cd.created_at, cd.retention_type, COALESCE(cd.index_in_search, TRUE) AS index_in_search,
+               CASE
+                   WHEN upper(COALESCE(cd.context_type, '')) = 'TASK_NOTE'
+                     OR cd.uploaded_by_user_id = t.assigned_to_user_id
+                       THEN 'EMPLOYEE_WORK'
+                   WHEN lower(COALESCE(u.role, '')) IN ('admin', 'system_admin', 'super_admin')
+                       THEN 'ADMIN_TASK'
+                   ELSE 'EMPLOYEE_WORK'
+               END AS attachment_category,
                ('/api/ingestion/files/' || ta.document_asset_id::text) AS open_path
         FROM public.task_attachments ta
         JOIN public.central_documents cd ON cd.id::text = ta.document_asset_id::text
+        JOIN public.work_tasks t ON t.id = ta.task_id
+        LEFT JOIN public.users u ON u.id = cd.uploaded_by_user_id
         WHERE ta.task_id::text = :task_id
         ORDER BY ta.created_at, ta.id
         """),
