@@ -118,7 +118,7 @@ export function Dispatch({ toast }: Props) {
     setEditing(row);
     setEditForm({
       communication_number: row.communication_number ?? "",
-      communication_date: row.communication_date?.slice(0, 10) ?? "",
+      communication_date: row.communication_date_is_manual ? (row.communication_date?.slice(0, 10) ?? "") : "",
       received_mode: row.received_mode ?? "",
       received_date: row.received_date?.slice(0, 10) ?? "",
       assigned_to_user_id: row.assigned_to_user_id ?? "",
