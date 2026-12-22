@@ -507,7 +507,7 @@ def create_draft(
     category_id: str | None = Form(None),
     subcategory_id: str | None = Form(None),
     priority_id: str | None = Form(None),
-    communication_type_id: str | None = Form(None),
+    communication_type_id: str = Form(...),
     language_id: str | None = Form(None),
     recipient_type_id: str | None = Form(None),
     reference_type: str = Form("OFFICE_FILE"),
