@@ -21,7 +21,6 @@ from app.config import settings
 from app.contacts import router as contacts_router
 from app.dispatch import router as dispatch_router
 from app.documents import router as documents_router
-from app.draft_approvals import router as draft_approvals_router
 from app.drafts import router as drafts_router
 from app.marking import router as marking_router
 from app.notifications import router as notifications_router
@@ -84,7 +83,6 @@ app.include_router(drafts_router)  # <-- This handles /api/drafts
 app.include_router(office_files_router)
 app.include_router(office_open_router)
 app.include_router(office_notes_router)
-app.include_router(draft_approvals_router)
 app.include_router(organization_router)
 app.include_router(search.router)
 app.include_router(marking_router)
