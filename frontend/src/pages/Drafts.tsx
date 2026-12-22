@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
@@ -63,7 +64,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     ]).then(([s, n, p]) => { setSections(s.items ?? []); setNatures(n.items ?? []); setPriorities(p.items ?? []); })
       .catch(error => toast(error instanceof Error ? error.message : "Unable to load draft masters.", "error"));
     void loadDrafts();
-  }, []);
+  }, [loadDrafts, request, toast]);
 
   const chooseSection = async (id: string) => {
     setSectionId(id); setFileId(""); setDakId(""); setTaskId(""); setFiles([]); setDaks([]); setTasks([]);
@@ -95,7 +96,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (error) { toast(error instanceof Error ? error.message : "Unable to load contacts.", "error"); }
   };
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!sectionId || !fileId || !nature || !title.trim() || !content.trim()) {
       toast("Complete Section, Office File, Draft Nature, Title and Draft Content.", "error"); return;
