@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.config import settings
-from app.tasks import TaskCreate, _ensure_task_writes_enabled
+from app.tasks import StatusChange, TaskCreate, _ensure_task_writes_enabled
 
 
 def test_task_requires_office_file_and_issuing_contact():
@@ -115,3 +115,14 @@ def test_regular_employee_receives_only_own_task_permissions():
         "dak.read",
     }
     assert "tasks.review" not in permissions
+
+
+
+def test_submit_action_accepts_completion_remarks():
+    payload = StatusChange(action="submit", completion_remarks="Completed the review and attached the report.")
+    assert payload.completion_remarks == "Completed the review and attached the report."
+
+
+def test_submit_action_schema_does_not_silently_invent_completion_remarks():
+    payload = StatusChange(action="submit")
+    assert payload.completion_remarks is None
