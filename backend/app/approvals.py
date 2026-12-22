@@ -10,6 +10,7 @@ every decision is audited. This module never invents routes, posts or approvers.
 """
 
 import json
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -112,6 +113,59 @@ def _audit(
             "after": json.dumps(payload, default=str),
         },
     )
+
+
+
+def _ensure_dispatch_register(db: Session, draft_id: str) -> None:
+    existing = db.execute(text("""
+        SELECT 1 FROM public.draft_dispatch_register
+        WHERE draft_id=:did
+    """), {"did": draft_id}).scalar()
+    if existing:
+        return
+    info = db.execute(text("""
+        SELECT d.id, d.subject, d.reference_number, d.communication_type_id,
+               f.file_number, f.file_title, f.previous_reference,
+               r.diary_received_date, r.created_for_user_id,
+               r.letter_reference_number, dm.mode_name AS received_mode,
+               ct.type_name, ct.code
+        FROM public.drafts d
+        LEFT JOIN public.office_files f ON f.id::text=d.office_file_id::text
+        LEFT JOIN public.document_receipts r ON r.id::text=d.source_receipt_id::text
+        LEFT JOIN public.delivery_modes dm ON dm.id::text=r.delivery_mode_id::text
+        LEFT JOIN public.communication_types ct ON ct.id::text=d.communication_type_id::text
+        WHERE d.id::text=:did
+    """), {"did": draft_id}).mappings().first()
+    if not info:
+        raise HTTPException(status_code=404, detail="Draft not found for dispatch register.")
+    now = datetime.now(UTC)
+    label = info["code"] or info["type_name"] or "CORR"
+    prefix = re.sub(r"[^A-Z0-9]+", "-", str(label).upper()).strip("-") or "CORR"
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+               {"k": f"smartdms-communication:{prefix}:{now.year}"})
+    last = db.execute(text("""
+        SELECT MAX(split_part(communication_number, '/', 3)::bigint)
+        FROM public.draft_dispatch_register
+        WHERE communication_number LIKE :pattern
+    """), {"pattern": f"{prefix}/{now.year}/%"}).scalar()
+    number = f"{prefix}/{now.year}/{int(last or 0) + 1:06d}"
+    file_name = " — ".join(x for x in (info["file_number"], info["file_title"]) if x)
+    db.execute(text("""
+        INSERT INTO public.draft_dispatch_register
+        (draft_id, communication_number, communication_date, received_mode,
+         received_date, subject_snapshot, assigned_to_user_id, file_name_snapshot,
+         reference_no, previous_reference_no, created_at, updated_at)
+        VALUES (:did, :number, :date, :received_mode, :received_date, :subject,
+                :assigned, :file_name, :reference, :previous_reference, :at, :at)
+        ON CONFLICT (draft_id) DO NOTHING
+    """), {
+        "did": draft_id, "number": number, "date": now.date(),
+        "received_mode": info["received_mode"], "received_date": info["diary_received_date"],
+        "subject": info["subject"], "assigned": info["created_for_user_id"],
+        "file_name": file_name or None,
+        "reference": info["letter_reference_number"] or info["reference_number"],
+        "previous_reference": info["previous_reference"], "at": now,
+    })
 
 
 def _user_post_ids(db: Session, user_id: Any) -> list[str]:
@@ -487,6 +541,8 @@ def decide_approval(
                 text("UPDATE public.drafts SET draft_status=:st, updated_at=:at WHERE id::text=:did"),
                 {"st": new_status, "at": now, "did": approval["draft_id"]},
             )
+            if new_status == "APPROVED":
+                _ensure_dispatch_register(db, str(approval["draft_id"]))
             db.execute(text("""
                 UPDATE public.draft_versions
                 SET version_status=:version_status, is_immutable=:immutable,
