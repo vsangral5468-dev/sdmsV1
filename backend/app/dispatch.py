@@ -281,6 +281,49 @@ def delete_dispatch_register_entry(
     return {"id": dispatch_id, "deleted": True}
 
 
+
+@router.get("/register")
+def list_correspondence_register(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    q: str | None = None,
+    limit: int = Query(100, ge=1, le=500),
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.read")
+    rows = db.execute(text("""
+        SELECT rr.id, rr.communication_number, rr.communication_date, rr.received_mode,
+               rr.received_date, rr.subject_snapshot AS subject, rr.assigned_to_user_id,
+               au.display_name AS assigned_to_name, rr.disposed_by_user_id,
+               du.display_name AS disposed_by_name, rr.file_name_snapshot AS file_title,
+               rr.disposed_date, rr.remarks, rr.reference_no AS delivery_reference,
+               rr.previous_reference_no, d.draft_number, d.draft_title,
+               ct.type_name AS communication_type_name, dp.dispatch_number,
+               dp.dispatch_mode, dp.dispatched_at, dp.delivery_status,
+               f.file_number, f.file_title AS office_file_title,
+               (SELECT COUNT(*) FROM public.dispatch_recipients dr WHERE dr.dispatch_id=dp.id) AS recipient_count
+        FROM public.draft_dispatch_register rr
+        JOIN public.drafts d ON d.id::text=rr.draft_id::text
+        LEFT JOIN public.communication_types ct ON ct.id::text=d.communication_type_id::text
+        LEFT JOIN public.office_files f ON f.id::text=d.office_file_id::text
+        LEFT JOIN public.users au ON au.id::text=rr.assigned_to_user_id::text
+        LEFT JOIN public.users du ON du.id::text=rr.disposed_by_user_id::text
+        LEFT JOIN LATERAL (
+            SELECT x.* FROM public.dispatches x
+            WHERE x.draft_id::text=rr.draft_id::text AND x.is_deleted=false
+            ORDER BY x.dispatched_at DESC LIMIT 1
+        ) dp ON true
+        WHERE rr.is_deleted=false
+          AND (CAST(:q AS text) IS NULL OR CAST(:q AS text)=''
+               OR rr.communication_number ILIKE :pattern OR d.draft_number ILIKE :pattern
+               OR rr.subject_snapshot ILIKE :pattern OR f.file_number ILIKE :pattern
+               OR f.file_title ILIKE :pattern)
+        ORDER BY rr.communication_date DESC, rr.created_at DESC
+        LIMIT :limit
+    """), {"q": q, "pattern": f"%{q}%" if q else None, "limit": limit}).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
 @router.get("/{dispatch_id}")
 def get_dispatch(
     dispatch_id: str,
