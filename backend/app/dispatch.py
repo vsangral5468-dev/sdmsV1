@@ -324,6 +324,70 @@ def list_correspondence_register(
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
+
+@router.patch("/register/{register_id}")
+def update_correspondence_register(
+    register_id: str,
+    payload: DispatchRegisterUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.update")
+    current = db.execute(text("""
+        SELECT * FROM public.draft_dispatch_register
+        WHERE id::text=:id AND is_deleted=false FOR UPDATE
+    """), {"id": register_id}).mappings().first()
+    if not current:
+        raise HTTPException(status_code=404, detail="Correspondence register entry not found.")
+    values = payload.model_dump()
+    for key, value in values.items():
+        if isinstance(value, str) and not value.strip():
+            values[key] = None
+    db.execute(text("""
+        UPDATE public.draft_dispatch_register SET
+            communication_number=COALESCE(:communication_number, communication_number),
+            communication_date=COALESCE(CAST(:communication_date AS date), communication_date),
+            received_mode=:received_mode, received_date=CAST(:received_date AS date),
+            assigned_to_user_id=:assigned_to_user_id, disposed_by_user_id=:disposed_by_user_id,
+            disposed_date=CAST(:disposed_date AS date), previous_reference_no=:previous_reference_no,
+            remarks=:remarks, updated_at=:at
+        WHERE id::text=:id
+    """), {**values, "at": datetime.now(UTC), "id": register_id})
+    _audit(db, register_id, "CORRESPONDENCE_REGISTER_UPDATED", str(user.id),
+           {"before": dict(current), "after": values})
+    db.commit()
+    return {"id": register_id, "updated": True}
+
+
+@router.delete("/register/{register_id}")
+def delete_correspondence_register(
+    register_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.delete")
+    current = db.execute(text("""
+        SELECT id, communication_number, draft_id, dispatch_id
+        FROM public.draft_dispatch_register
+        WHERE id::text=:id AND is_deleted=false FOR UPDATE
+    """), {"id": register_id}).mappings().first()
+    if not current:
+        raise HTTPException(status_code=404, detail="Correspondence register entry not found.")
+    if current["dispatch_id"]:
+        raise HTTPException(status_code=409, detail="A dispatched correspondence cannot be deleted from the register.")
+    now = datetime.now(UTC)
+    db.execute(text("""
+        UPDATE public.draft_dispatch_register SET is_deleted=true, deleted_at=:at,
+            deleted_by_user_id=:uid, updated_at=:at WHERE id::text=:id
+    """), {"at": now, "uid": str(user.id), "id": register_id})
+    _audit(db, register_id, "CORRESPONDENCE_REGISTER_DELETED", str(user.id),
+           {"communication_number": current["communication_number"], "draft_id": current["draft_id"], "deletion": "soft"})
+    db.commit()
+    return {"id": register_id, "deleted": True}
+
+
 @router.get("/{dispatch_id}")
 def get_dispatch(
     dispatch_id: str,
