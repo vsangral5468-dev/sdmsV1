@@ -74,9 +74,17 @@ def _task_reminders(db, now_utc: datetime, today_ist: date) -> int:
     ).mappings().all()
     admins = db.execute(
         text("""
-            SELECT id FROM public.users
-            WHERE is_active = TRUE
-              AND lower(role) IN ('admin', 'system_admin', 'super_admin')
+            SELECT u.id FROM public.users u
+            WHERE u.is_active = TRUE
+              AND (
+                  lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+                  OR EXISTS (
+                      SELECT 1 FROM public.user_roles ur
+                      JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                      WHERE ur.user_id = u.id
+                        AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                  )
+              )
         """)
     ).scalars().all()
 
