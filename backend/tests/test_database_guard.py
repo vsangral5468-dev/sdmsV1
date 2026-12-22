@@ -1,8 +1,11 @@
-from fastapi import HTTPException
 import pytest
+from fastapi import HTTPException
 
 from app.config import settings
-from app.database_guard import configured_database_name, require_configured_database
+from app.database_guard import (
+    configured_database_name,
+    require_configured_database,
+)
 
 
 class _Result:
@@ -57,7 +60,11 @@ def test_guard_rejects_connection_to_different_database(monkeypatch):
 
 
 def test_guard_fails_closed_when_database_url_has_no_database(monkeypatch):
-    monkeypatch.setattr(settings, "database_url", "postgresql://smartdms:secret@localhost:5432")
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        "postgresql://smartdms:secret@localhost:5432",
+    )
 
     with pytest.raises(RuntimeError, match="does not specify a database"):
         configured_database_name()
