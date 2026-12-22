@@ -278,7 +278,7 @@ export function Dispatch({ toast }: Props) {
             <td><div style={{display:"flex",gap:"0.4rem"}}>
               <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Edit</button>
               <button className="dak-btn" type="button" onClick={() => beginEdit(r)}>Add / Edit Remarks</button>
-              <button className="dak-btn" type="button" onClick={() => void removeRegisterEntry(r)}>Delete</button>
+              <button className="dak-btn" type="button" disabled={Boolean(r.dispatch_id)} title={r.dispatch_id ? "Already dispatched; retained for audit." : "Delete register entry"} onClick={() => void removeRegisterEntry(r)}>Delete</button>
             </div></td>
           </tr>)}</tbody>
         </table></div>}
