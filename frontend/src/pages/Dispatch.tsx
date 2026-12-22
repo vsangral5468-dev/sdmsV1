@@ -124,6 +124,7 @@ export function Dispatch({ toast }: Props) {
       assigned_to_user_id: row.assigned_to_user_id ?? "",
       disposed_by_user_id: row.disposed_by_user_id ?? "",
       disposed_date: row.disposed_date?.slice(0, 10) ?? "",
+      reference_no: row.delivery_reference ?? "",
       previous_reference_no: row.previous_reference_no ?? "",
       remarks: row.remarks ?? "",
     });
@@ -251,6 +252,7 @@ export function Dispatch({ toast }: Props) {
           <div className="dak-field"><label>Assigned To</label><select value={editForm.assigned_to_user_id ?? ""} onChange={e => setEditForm(v => ({...v, assigned_to_user_id:e.target.value || null}))}><option value="">— Not assigned —</option>{lookups.users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></div>
           <div className="dak-field"><label>Disposed By</label><select value={editForm.disposed_by_user_id ?? ""} onChange={e => setEditForm(v => ({...v, disposed_by_user_id:e.target.value || null}))}><option value="">— Select user —</option>{lookups.users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></div>
           <div className="dak-field"><label>Disposed Date</label><input type="date" value={editForm.disposed_date ?? ""} onChange={e => setEditForm(v => ({...v, disposed_date:e.target.value}))} /></div>
+          <div className="dak-field"><label>Reference No.</label><input value={editForm.reference_no ?? ""} onChange={e => setEditForm(v => ({...v, reference_no:e.target.value}))} /></div>
           <div className="dak-field"><label>Previous Reference No.</label><input value={editForm.previous_reference_no ?? ""} onChange={e => setEditForm(v => ({...v, previous_reference_no:e.target.value}))} /></div>
           <div className="dak-field dak-field-full"><label>Remarks</label><textarea rows={3} value={editForm.remarks ?? ""} onChange={e => setEditForm(v => ({...v, remarks:e.target.value}))} placeholder="Add or update remarks for this correspondence" /></div>
           <div className="dak-form-footer"><button className="dak-btn" type="button" onClick={() => setEditing(null)}>Cancel</button>
