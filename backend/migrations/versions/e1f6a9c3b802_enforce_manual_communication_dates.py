@@ -29,13 +29,8 @@ def upgrade() -> None:
         SET communication_date_is_manual = true
         WHERE dispatch_id IS NOT NULL
     """)
-    # Dates inferred from draft timestamps are not official communication dates.
-    op.execute("""
-        UPDATE public.draft_dispatch_register
-        SET communication_date = NULL
-        WHERE dispatch_id IS NULL
-          AND communication_date_is_manual = false
-    """)
+    # Preserve legacy values for audit. The register UI marks them as inferred,
+    # and physical dispatch requires communication_date_is_manual=true.
 
 
 def downgrade() -> None:
