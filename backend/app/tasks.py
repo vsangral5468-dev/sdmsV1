@@ -1122,7 +1122,7 @@ def change_task_status(
             valid_ids = db.execute(
                 text("""
                     SELECT id FROM public.task_attachments
-                    WHERE task_id = :task_id AND id = ANY(:attachment_ids)
+                    WHERE task_id = :task_id AND id = ANY(CAST(:attachment_ids AS uuid[]))
                 """),
                 {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
             ).scalars().all()
@@ -1191,7 +1191,7 @@ def change_task_status(
                     INSERT INTO public.work_task_submission_files (submission_id, task_attachment_id)
                     SELECT :submission_id, ta.id
                     FROM public.task_attachments ta
-                    WHERE ta.task_id = :task_id AND ta.id = ANY(:attachment_ids)
+                    WHERE ta.task_id = :task_id AND ta.id = ANY(CAST(:attachment_ids AS uuid[]))
                 """),
                 {"submission_id": submission, "task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
             )
@@ -1200,7 +1200,7 @@ def change_task_status(
                     text("""
                         UPDATE public.task_attachments
                         SET attachment_category = 'FINAL_SUBMISSION'
-                        WHERE task_id = :task_id AND id = ANY(:attachment_ids)
+                        WHERE task_id = :task_id AND id = ANY(CAST(:attachment_ids AS uuid[]))
                     """),
                     {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
                 )
@@ -1266,6 +1266,18 @@ def change_task_status(
                 db, task["assigned_to_user_id"], task_id, f"TASK_{action.upper()}",
                 {"return": "Your task was returned for correction", "approve": "Your task was approved", "reject": "Your task was rejected"}[action],
                 payload.reason or task["title"], f"task:{task_id}:{action}:{task['row_version']}",
+            )
+        elif action in ("acknowledge", "start", "block", "resume", "resubmit"):
+            _notify_admins(
+                db, task_id, f"TASK_{action.upper()}",
+                f"Task {action.replace('_', ' ')}",
+                task["title"], f"task:{task_id}:{action}:{task['row_version']}",
+            )
+        elif action == "close":
+            _notify_user(
+                db, task["assigned_to_user_id"], task_id, "TASK_CLOSED",
+                "Your task has been closed", task["title"],
+                f"task:{task_id}:closed:{task['row_version']}",
             )
         db.commit()
     except Exception:
