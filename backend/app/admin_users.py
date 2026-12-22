@@ -40,14 +40,6 @@ class UserCreate(BaseModel):
 def _check_database(db: Session) -> None:
     require_configured_database(db, "user administration")
 
-
-    if name != "smartdms_rebuild":
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=("User administration is enabled only for smartdms_rebuild"),
-        )
-
-
 @router.get("")
 def list_users(
     include_inactive: bool = Query(default=False),
