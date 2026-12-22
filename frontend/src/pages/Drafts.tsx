@@ -46,7 +46,15 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [draftTitle, setDraftTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [draftFormat, setDraftFormat] = useState("LETTER");
-  const [referenceType, setReferenceType] = useState("NONE");
+  const [referenceType, setReferenceType] = useState("OFFICE_FILE");
+  const [originType, setOriginType] = useState("FILE_CORRESPONDENCE");
+  const [draftNature, setDraftNature] = useState("");
+  const [linkedWorkTaskId, setLinkedWorkTaskId] = useState("");
+  const [draftContent, setDraftContent] = useState("");
+  const [contactSearch, setContactSearch] = useState("");
+  const [contacts, setContacts] = useState<MasterOption[]>([]);
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [workTasks, setWorkTasks] = useState<ReferenceItem[]>([]);
   const [sourceReceiptId, setSourceReceiptId] = useState("");
   const [officeFileId, setOfficeFileId] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
@@ -68,6 +76,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [communicationTypes, setCommunicationTypes] = useState<MasterOption[]>([]);
   const [languages, setLanguages] = useState<MasterOption[]>([]);
   const [recipientTypes, setRecipientTypes] = useState<MasterOption[]>([]);
+  const [draftNatures, setDraftNatures] = useState<MasterOption[]>([]);
   const [dakReceipts, setDakReceipts] = useState<ReferenceItem[]>([]);
   const [officeFiles, setOfficeFiles] = useState<ReferenceItem[]>([]);
 
@@ -118,6 +127,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       load("communication-types", setCommunicationTypes),
       load("languages", setLanguages),
       load("recipient-types", setRecipientTypes),
+      load("draft-natures", setDraftNatures),
     ]);
   }
 
@@ -165,6 +175,29 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (err) { console.error(err); }
   }
 
+
+  async function searchContacts(q: string) {
+    const token = localStorage.getItem('smartdms_access_token');
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/drafts/references/contacts?q=${encodeURIComponent(q)}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) { const d = await res.json(); setContacts(d.items || []); }
+    } catch (err) { console.error(err); }
+  }
+
+  async function loadTasksForFile(fileId: string) {
+    const token = localStorage.getItem('smartdms_access_token');
+    if (!token || !fileId) { setWorkTasks([]); return; }
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(fileId)}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) { const d = await res.json(); setWorkTasks(d.items || []); }
+    } catch (err) { console.error(err); }
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     const token = localStorage.getItem('smartdms_access_token');
@@ -175,9 +208,14 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     formData.append("draft_title", draftTitle);
     if (subject) formData.append("subject", subject);
     formData.append("draft_format", draftFormat);
-    formData.append("reference_type", referenceType);
-    if (referenceType === "DAK_RECEIPT" && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
-    if (referenceType === "OFFICE_FILE" && officeFileId) formData.append("office_file_id", officeFileId);
+    formData.append("reference_type", originType === "DAK_REPLY" ? "DAK_RECEIPT" : "OFFICE_FILE");
+    formData.append("office_file_id", officeFileId);
+    formData.append("draft_nature", draftNature);
+    formData.append("origin_type", originType);
+    formData.append("content", draftContent);
+    if (originType === "DAK_REPLY" && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
+    if (originType === "TASK_CORRESPONDENCE" && linkedWorkTaskId) formData.append("linked_work_task_id", linkedWorkTaskId);
+    selectedContactIds.forEach(id => formData.append("pertains_to_contact_ids", id));
     if (referenceNumber) formData.append("reference_number", referenceNumber);
     if (sectionId) formData.append("section_id", sectionId);
     if (categoryId) formData.append("category_id", categoryId);
@@ -213,7 +251,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
   function resetForm() {
     setDraftTitle(""); setSubject(""); setDraftFormat("LETTER");
-    setReferenceType("NONE"); setSourceReceiptId(""); setOfficeFileId(""); setReferenceNumber("");
+    setReferenceType("OFFICE_FILE"); setOriginType("FILE_CORRESPONDENCE"); setDraftNature("");
+    setSourceReceiptId(""); setOfficeFileId(""); setReferenceNumber(""); setLinkedWorkTaskId("");
+    setDraftContent(""); setSelectedContactIds([]);
     setSectionId(""); setCategoryId(""); setSubcategoryId("");
     setPriorityId(""); setCommunicationTypeId(""); setLanguageId(""); setRecipientTypeId("");
     setEnableMultiSign(false); setApprovalRequired(false);
@@ -290,86 +330,54 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </div>
             </div>
 
-            {/* Row 2: Draft For (Reference) */}
+            {/* Step 2: Draft Origin / Nature of Correspondence */}
             <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft For (Reference)</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Reference Type</label>
-                  <select
-                    value={referenceType}
-                    onChange={(e) => {
-                      setReferenceType(e.target.value);
-                      setSourceReceiptId("");
-                      setOfficeFileId("");
-                    }}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="NONE">No reference</option>
-                    <option value="DAK_RECEIPT">Incoming Dak (receipt)</option>
-                    <option value="OFFICE_FILE">Office File</option>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
+                  <select required value={originType} onChange={e => { setOriginType(e.target.value); setSourceReceiptId(""); setLinkedWorkTaskId(""); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                    <option value="DAK_REPLY">Reply to Registered Correspondence</option>
+                    <option value="TASK_CORRESPONDENCE">Task-Related Correspondence</option>
+                    <option value="FILE_CORRESPONDENCE">New Correspondence on Office File</option>
+                    <option value="OTHER_FILE_CORRESPONDENCE">Other File-Related Correspondence</option>
                   </select>
                 </div>
-                {referenceType === "DAK_RECEIPT" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Select Dak Receipt *</label>
-                    <input
-                      type="text"
-                      placeholder="Search by diary number, subject, or sender..."
-                      onChange={(e) => searchDakReceipts(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2 mb-2"
-                    />
-                    <select
-                      value={sourceReceiptId}
-                      onChange={(e) => setSourceReceiptId(e.target.value)}
-                      required
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                    >
-                      <option value="">— Select Dak —</option>
-                      {dakReceipts.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.diary_number} — {r.subject?.slice(0, 60) || "(no subject)"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {referenceType === "OFFICE_FILE" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Select Office File *</label>
-                    <input
-                      type="text"
-                      placeholder="Search by file number or title..."
-                      onChange={(e) => searchOfficeFiles(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2 mb-2"
-                    />
-                    <select
-                      value={officeFileId}
-                      onChange={(e) => setOfficeFileId(e.target.value)}
-                      required
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                    >
-                      <option value="">— Select File —</option>
-                      {officeFiles.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.file_number} — {f.file_title?.slice(0, 60) || "(no title)"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                {referenceType === "NONE" && (
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">External Reference Number</label>
-                    <input
-                      type="text"
-                      value={referenceNumber}
-                      onChange={(e) => setReferenceNumber(e.target.value)}
-                      className="w-full border border-gray-300 rounded px-3 py-2"
-                      placeholder="e.g., External letter ref, case number"
-                    />
-                  </div>
-                )}
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Draft Nature *</label>
+                  <select required value={draftNature} onChange={e => setDraftNature(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2">
+                    <option value="">— Select nature —</option>
+                    {draftNatures.map(n => <option key={n.id} value={n.name}>{n.name}</option>)}
+                  </select>
+                </div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">Office File *</label>
+                  <input type="text" placeholder="Search file number or title..." onChange={e => searchOfficeFiles(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
+                  <select required value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                    <option value="">— Select Office File —</option>
+                    {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
+                  </select>
+                </div>
+              </div>
+              {originType === "DAK_REPLY" && <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Registered DAK *</label>
+                <input type="text" placeholder="Search diary number, subject or sender..." onChange={e => searchDakReceipts(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
+                <select required value={sourceReceiptId} onChange={e => setSourceReceiptId(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <option value="">— Select registered DAK —</option>
+                  {dakReceipts.map(r => <option key={r.id} value={r.id}>{r.diary_number} — {r.subject || ""}</option>)}
+                </select>
+              </div>}
+              {originType === "TASK_CORRESPONDENCE" && <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Related Work Task *</label>
+                <select required value={linkedWorkTaskId} onChange={e => setLinkedWorkTaskId(e.target.value)} disabled={!officeFileId} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <option value="">— Select task from this Office File —</option>
+                  {workTasks.map(t => <option key={t.id} value={t.id}>{t.diary_number || t.id} — {t.subject || ""}</option>)}
+                </select>
+              </div>}
+              <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Pertains To (Internal / External Contacts)</label>
+                <input value={contactSearch} onChange={e => { setContactSearch(e.target.value); void searchContacts(e.target.value); }} placeholder="Search contact name, designation or organisation..." className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
+                <select multiple value={selectedContactIds} onChange={e => setSelectedContactIds(Array.from(e.target.selectedOptions, o => o.value))} className="w-full border border-gray-300 rounded px-3 py-2 min-h-28">
+                  {contacts.map(contact => <option key={contact.id} value={contact.id}>{contact.contact_name} — {contact.designation || contact.organization_name || contact.identity_scope}</option>)}
+                </select>
+                <small className="text-gray-500">Use Ctrl (Windows) or Command (Mac) to select multiple contacts.</small>
               </div>
             </div>
 
@@ -466,6 +474,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </div>
             </div>
 
+            <div className="border-t pt-4">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft Content *</h3>
+              <textarea required minLength={1} rows={12} value={draftContent} onChange={e => setDraftContent(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2" placeholder="Write or paste the complete draft content here..." />
+              <p className="text-xs text-gray-500 mt-1">AI-assisted drafting can be integrated here in a future phase.</p>
+            </div>
+
             {/* Row 5: Flags */}
             <div className="border-t pt-4 flex gap-6">
               <label className="flex items-center gap-2">
@@ -490,7 +504,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             <div className="border-t pt-4 flex gap-3">
               <button
                 type="submit"
-                disabled={creating || !draftTitle}
+                disabled={creating || !draftTitle || !officeFileId || !draftNature || !draftContent.trim()}
                 className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 disabled:bg-gray-400"
               >
                 {creating ? "Creating..." : "Create Draft"}
