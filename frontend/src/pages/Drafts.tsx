@@ -31,6 +31,9 @@ interface Draft {
 interface ReferenceItem {
   id: string;
   diary_number?: string;
+  task_number?: string;
+  title?: string;
+  status?: string;
   file_number?: string;
   subject?: string;
   file_title?: string;
