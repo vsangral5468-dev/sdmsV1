@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
@@ -88,18 +88,16 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
   useEffect(() => {
     if (sectionId) {
-      loadCategories(sectionId);
-      setOfficeFileId("");
-      setLinkedWorkTaskId("");
-      setWorkTasks([]);
+      void loadCategories(sectionId);
       void searchOfficeFiles("", sectionId);
     } else {
-      queueMicrotask(() => {
-        setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId("");
-        setOfficeFileId(""); setOfficeFiles([]); setLinkedWorkTaskId(""); setWorkTasks([]);
-      });
+      setCategories([]);
+      setCategoryId("");
+      setSubcategories([]);
+      setSubcategoryId("");
+      setOfficeFiles([]);
     }
-  }, [sectionId]);
+  }, [sectionId, searchOfficeFiles]);
 
   useEffect(() => {
     if (categoryId) loadSubcategories(categoryId);
@@ -178,7 +176,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (err) { console.error(err); }
   }
 
-  async function searchOfficeFiles(q: string, sid = sectionId) {
+  const searchOfficeFiles = useCallback(async (q: string, sid = sectionId) => {
     const token = localStorage.getItem('smartdms_access_token');
     if (!token || !sid) { setOfficeFiles([]); return; }
     try {
@@ -195,7 +193,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       setOfficeFiles([]);
       toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
     }
-  }
+  }, [sectionId, toast]);
 
 
   async function searchContacts(q: string) {
@@ -334,7 +332,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             {/* Step 1: Section, then Step 2: Office File scoped to that section */}
             <div className="border-b pb-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 1 — Select Section *</h3>
-              <select required value={sectionId} onChange={e => setSectionId(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2">
+              <select required value={sectionId} onChange={e => { setSectionId(e.target.value); setOfficeFileId(""); setOfficeFiles([]); setLinkedWorkTaskId(""); setWorkTasks([]); setCategoryId(""); setSubcategoryId(""); }} className="w-full border border-gray-300 rounded px-3 py-2">
                 <option value="">— Select Section —</option>
                 {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
