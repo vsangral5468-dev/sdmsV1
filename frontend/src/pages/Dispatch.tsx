@@ -246,7 +246,7 @@ export function Dispatch({ toast }: Props) {
           <button className="dak-btn" type="button" onClick={() => setEditing(null)}>Close</button></div>
         <form className="dak-form" onSubmit={saveRegisterEdit}>
           <div className="dak-field"><label>Letter / Communication No.</label><input value={editForm.communication_number ?? ""} onChange={e => setEditForm(v => ({...v, communication_number:e.target.value}))} /></div>
-          <div className="dak-field"><label>Communication Date</label><input type="date" value={editForm.communication_date ?? ""} onChange={e => setEditForm(v => ({...v, communication_date:e.target.value}))} /></div>
+          <div className="dak-field"><label>Communication Date *</label><input type="date" value={editForm.communication_date ?? ""} onChange={e => setEditForm(v => ({...v, communication_date:e.target.value}))} /><small className="dak-muted">Enter the official date manually. Required before physical dispatch.</small></div>
           <div className="dak-field"><label>Received Mode</label><input value={editForm.received_mode ?? ""} onChange={e => setEditForm(v => ({...v, received_mode:e.target.value}))} /></div>
           <div className="dak-field"><label>Received Date</label><input type="date" value={editForm.received_date ?? ""} onChange={e => setEditForm(v => ({...v, received_date:e.target.value}))} /></div>
           <div className="dak-field"><label>Assigned To</label><select value={editForm.assigned_to_user_id ?? ""} onChange={e => setEditForm(v => ({...v, assigned_to_user_id:e.target.value || null}))}><option value="">— Not assigned —</option>{lookups.users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></div>
@@ -266,7 +266,7 @@ export function Dispatch({ toast }: Props) {
           <tbody>{rows.map((r, index) => <tr key={r.id}>
             <td>{index + 1}</td>
             <td><strong>{r.communication_type_name ? `${r.communication_type_name} No. ` : ""}{r.communication_number || r.dispatch_number}</strong></td>
-            <td>{r.communication_date ? displayDate(r.communication_date) : ""}</td>
+            <td>{r.communication_date && r.communication_date_is_manual ? displayDate(r.communication_date) : <span className="text-amber-700 text-xs">Enter manually</span>}</td>
             <td>{r.received_mode || ""}</td>
             <td>{r.received_date ? displayDate(r.received_date) : (r.diary_received_date ? displayDate(r.diary_received_date) : "")}</td>
             <td>{r.subject || r.draft_title || ""}</td>
