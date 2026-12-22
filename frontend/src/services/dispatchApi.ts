@@ -46,6 +46,21 @@ export type DispatchRow = {
   draft_number: string | null;
   draft_title: string | null;
   recipient_count: number;
+  communication_number?: string | null;
+  communication_date?: string | null;
+  received_mode?: string | null;
+  received_date?: string | null;
+  assigned_to_user_id?: string | null;
+  disposed_by_user_id?: string | null;
+  disposed_date?: string | null;
+  previous_reference_no?: string | null;
+  remarks?: string | null;
+  communication_type_name?: string | null;
+  subject?: string | null;
+  file_number?: string | null;
+  file_title?: string | null;
+  diary_number?: string | null;
+  diary_received_date?: string | null;
 };
 
 function getToken(): string {
@@ -97,4 +112,23 @@ export function getDispatch(id: string): Promise<{ dispatch: Record<string, unkn
 
 export function createDispatch(payload: CreateDispatch): Promise<{ id: string; dispatch_number: string; recipient_count: number }> {
   return request("/api/dispatch", { method: "POST", body: JSON.stringify(payload) });
+}
+export type DispatchRegisterUpdate = {
+  communication_number?: string | null;
+  communication_date?: string | null;
+  received_mode?: string | null;
+  received_date?: string | null;
+  assigned_to_user_id?: string | null;
+  disposed_by_user_id?: string | null;
+  disposed_date?: string | null;
+  previous_reference_no?: string | null;
+  remarks?: string | null;
+};
+
+export function updateDispatchRegister(id: string, payload: DispatchRegisterUpdate): Promise<{ id: string; updated: boolean }> {
+  return request(`/api/dispatch/${encodeURIComponent(id)}/register`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function deleteDispatchRegisterEntry(id: string): Promise<{ id: string; deleted: boolean }> {
+  return request(`/api/dispatch/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
