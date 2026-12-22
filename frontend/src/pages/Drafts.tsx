@@ -30,7 +30,7 @@ interface Draft {
   priority_name?: string;
   communication_type_name?: string;
   recipients?: DraftRecipient[];
-  versions?: { id: string; version_number: number; version_status: string; draft_content?: string | null; content_plain_text?: string | null; created_at?: string }[];
+  versions?: { id: string; version_number: number; version_status: string; draft_content?: string | null; content_plain_text?: string | null; created_at?: string; attachments?: { id: string; document_asset_id: string; original_filename: string; mime_type?: string | null; size_bytes?: number | null; description?: string | null }[] }[];
   pertains_to?: { id: string; contact_name_snapshot: string; designation_snapshot?: string | null; organization_snapshot?: string | null; identity_scope: string }[];
 }
 
@@ -55,6 +55,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [editingSelected, setEditingSelected] = useState(false);
   const [selectedDraftContent, setSelectedDraftContent] = useState("");
   const [savingVersion, setSavingVersion] = useState(false);
+  const [uploadingDraftAttachment, setUploadingDraftAttachment] = useState(false);
 
   // Form state
   const [draftTitle, setDraftTitle] = useState("");
@@ -310,6 +311,59 @@ export function Drafts({ toast }: { toast: ToastFn }) {
         setEditingSelected(false);
       }
     } catch (err) { console.error(err); }
+  }
+
+  async function uploadDraftAttachment(file: File) {
+    if (!selected?.versions?.[0]?.id) {
+      toast("Save the draft content before attaching a file.", "error");
+      return;
+    }
+    const token = localStorage.getItem("smartdms_access_token");
+    if (!token) { toast("Please sign in again.", "error"); return; }
+    const form = new FormData();
+    form.append("file", file);
+    form.append("context_type", "DRAFT_VERSION");
+    form.append("context_id", selected.versions[0].id);
+    form.append("retention_type", "PERM");
+    form.append("index_in_search", "true");
+    setUploadingDraftAttachment(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ingestion/upload-and-index`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "Draft attachment upload failed.");
+      toast("Attachment uploaded and linked to this draft version.", "success");
+      await openDetails(selected);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Draft attachment upload failed.", "error");
+    } finally {
+      setUploadingDraftAttachment(false);
+    }
+  }
+
+  async function downloadDraftAttachment(assetId: string, filename: string) {
+    const token = localStorage.getItem("smartdms_access_token");
+    if (!token) { toast("Please sign in again.", "error"); return; }
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/ingestion/files/${encodeURIComponent(assetId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error(`Attachment download failed (HTTP ${response.status}).`);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Attachment download failed.", "error");
+    }
   }
 
   async function saveSelectedVersion() {
@@ -770,6 +824,36 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 {selected.versions?.[0]?.content_plain_text || selected.versions?.[0]?.draft_content || "No content saved."}
               </div>}
             </div>
+            {selected.versions?.[0] && (
+              <div className="mt-4 border rounded-md p-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <h3 className="font-semibold">Draft Attachments · Version {selected.versions[0].version_number}</h3>
+                  {["DRAFT", "WORKING", "REJECTED"].includes(selected.draft_status) && (
+                    <label className="px-3 py-2 rounded border text-sm cursor-pointer">
+                      {uploadingDraftAttachment ? "Uploading…" : "Attach Supporting File"}
+                      <input type="file" hidden disabled={uploadingDraftAttachment}
+                        accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.ppt,.pptx,.txt"
+                        onChange={event => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (file) void uploadDraftAttachment(file);
+                        }} />
+                    </label>
+                  )}
+                </div>
+                {(selected.versions[0].attachments ?? []).length === 0 ?
+                  <p className="text-sm text-gray-500 mt-2">No supporting files attached to this version.</p> :
+                  <ul className="mt-2 space-y-2">
+                    {selected.versions[0].attachments?.map(attachment => (
+                      <li key={attachment.id} className="flex items-center justify-between gap-3 flex-wrap text-sm">
+                        <span>📎 {attachment.original_filename} {attachment.size_bytes ? <span className="text-gray-500">({Math.ceil(attachment.size_bytes / 1024)} KB)</span> : null}</span>
+                        <button type="button" className="text-blue-700 hover:underline"
+                          onClick={() => void downloadDraftAttachment(attachment.document_asset_id, attachment.original_filename)}>Download</button>
+                      </li>
+                    ))}
+                  </ul>}
+              </div>
+            )}
             {selected.recipients && selected.recipients.length > 0 && (
               <div className="mt-4">
                 <h3 className="font-semibold mb-2">Recipients ({selected.recipients.length})</h3>
