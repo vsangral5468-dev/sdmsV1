@@ -28,7 +28,7 @@ def upgrade() -> None:
                 COALESCE(d.updated_at::date, d.created_at::date, CURRENT_DATE) AS communication_date,
                 r.diary_received_date AS received_date,
                 dm.mode_name AS received_mode,
-                r.created_for_user_id AS assigned_to_user_id,
+                COALESCE(r.created_for_user_id, wt.assigned_to_user_id) AS assigned_to_user_id,
                 r.letter_reference_number,
                 f.file_number,
                 f.file_title,
@@ -40,6 +40,7 @@ def upgrade() -> None:
             LEFT JOIN public.communication_types ct ON ct.id::text=d.communication_type_id::text
             LEFT JOIN public.document_receipts r ON r.id::text=d.source_receipt_id::text
             LEFT JOIN public.delivery_modes dm ON dm.id::text=r.delivery_mode_id::text
+            LEFT JOIN public.work_tasks wt ON wt.id::text=d.linked_work_task_id::text
             LEFT JOIN public.office_files f ON f.id::text=d.office_file_id::text
             LEFT JOIN LATERAL (
                 SELECT x.id, x.disposed_by_user_id, x.disposed_date
