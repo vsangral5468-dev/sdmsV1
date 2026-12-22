@@ -242,6 +242,7 @@ def list_dak_receipts_for_reference(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[Any, Depends(get_current_user)],
     q: str = "",
+    office_file_id: str | None = None,
     limit: int = Query(50, ge=1, le=200),
 ):
     _guard_database(db)
@@ -251,12 +252,13 @@ def list_dak_receipts_for_reference(
         db.execute(
             text("""
         SELECT id::text AS id, diary_number, subject, sender_name_snapshot,
-               diary_received_date
+               diary_received_date, office_file_id::text AS office_file_id
         FROM public.document_receipts
-        WHERE diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p
+        WHERE (diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p)
+          AND (:file_id IS NULL OR office_file_id::text = :file_id)
         ORDER BY created_at DESC LIMIT :limit
     """),
-            {"p": pattern, "limit": limit},
+            {"p": pattern, "file_id": office_file_id, "limit": limit},
         )
         .mappings()
         .all()
