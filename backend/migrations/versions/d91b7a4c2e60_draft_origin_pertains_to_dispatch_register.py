@@ -61,7 +61,6 @@ def upgrade() -> None:
         sa.Column("id", sa.Text(), primary_key=True, server_default=sa.text("gen_random_uuid()::text")),
         sa.Column("draft_id", sa.Text(), nullable=False, unique=True),
         sa.Column("dispatch_id", sa.Text()),
-        sa.Column("dispatch_id", sa.Text()),
         sa.Column("communication_number", sa.String(150), nullable=False),
         sa.Column("communication_date", sa.Date(), nullable=False),
         sa.Column("received_mode", sa.String(100)),
