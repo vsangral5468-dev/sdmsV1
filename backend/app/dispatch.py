@@ -27,7 +27,6 @@ from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/dispatch", tags=["Dispatch"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 
 class DispatchRecipient(BaseModel):
