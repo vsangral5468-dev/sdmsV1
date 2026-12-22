@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import type { ToastFn } from "../types";
 import {
-  addNoteVersion, confirmNote, createNote, listNoteMaster, listNotesForFile, sendNote,
-  type MasterItem, type Note,
+  addNoteVersion,
+  confirmNote,
+  createNote,
+  downloadNoteAttachment,
+  listNoteVersions,
+  listNotesForFile,
+  sendNote,
+  uploadNoteAttachment,
+  type Note,
+  type NoteVersion,
 } from "../services/officeNotesApi";
 
 type Props = { fileId: string; toast: ToastFn };
 
 const STATUS_LABEL: Record<string, string> = {
   WORKING: "Yellow · working",
-  SENT: "Sent · awaiting approval",
+  SENT: "Awaiting confirmation",
   CONFIRMED: "Green · confirmed",
 };
 
@@ -26,184 +34,287 @@ function displayDate(value?: string | null): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
+function formatSize(value?: number | null): string {
+  if (!value || value <= 0) return "";
+  if (value < 1024 * 1024) return `${Math.ceil(value / 1024)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function FileNotes({ fileId, toast }: Props) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [noteTypes, setNoteTypes] = useState<MasterItem[]>([]);
-  const [typesError, setTypesError] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const [addForm, setAddForm] = useState({ note_type: "", note_title: "", content: "" });
+  const [addForm, setAddForm] = useState({ note_title: "", content: "" });
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
   const [actionBusy, setActionBusy] = useState("");
+  const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
+  const [historyByNote, setHistoryByNote] = useState<Record<string, NoteVersion[]>>({});
 
   const loadNotes = useCallback(async () => {
-    setLoading(true); setError("");
+    setLoading(true);
+    setError("");
     try {
       const result = await listNotesForFile(fileId);
       setNotes(result.items ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load notes.");
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [fileId]);
 
-  const loadTypes = useCallback(async () => {
-    try {
-      const result = await listNoteMaster("note-types");
-      setNoteTypes(result.items ?? []);
-      setTypesError("");
-    } catch (e) {
-      setTypesError(e instanceof Error ? e.message : "Could not load note types");
-      setNoteTypes([]);
-    }
-  }, []);
-
-  useEffect(() => { void Promise.resolve().then(() => loadNotes()); }, [loadNotes]);
-  useEffect(() => { void Promise.resolve().then(() => loadTypes()); }, [loadTypes]);
+  useEffect(() => {
+    void Promise.resolve().then(() => loadNotes());
+  }, [loadNotes]);
 
   async function submitAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!addForm.note_type) { setError("Select a note type."); return; }
-    if (!addForm.content.trim()) { setError("Write the note content."); return; }
-    setBusy(true); setError("");
+    if (!addForm.content.trim()) {
+      setError("Write the note content.");
+      return;
+    }
+    setBusy(true);
+    setError("");
     try {
       await createNote({
         office_file_id: fileId,
-        note_type: addForm.note_type,
+        note_type: "YELLOW",
         note_title: addForm.note_title || null,
         content: addForm.content,
       });
-      toast("Note added to the file.", "success");
-      setAddForm({ note_type: "", note_title: "", content: "" });
+      toast("Yellow Note created and saved as version 1.", "success");
+      setAddForm({ note_title: "", content: "" });
       setAddOpen(false);
       await loadNotes();
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Note could not be added.";
-      setError(message); toast(message, "error");
-    } finally { setBusy(false); }
+      const message = e instanceof Error ? e.message : "Note could not be created.";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveEdit(noteId: string) {
-    if (!editContent.trim()) { toast("Note content cannot be empty.", "error"); return; }
+    if (!editContent.trim()) {
+      toast("Note content cannot be empty.", "error");
+      return;
+    }
     setActionBusy(noteId);
     try {
-      await addNoteVersion(noteId, { content: editContent });
-      toast("Note updated — new version saved.", "success");
-      setEditingId(null); setEditContent("");
+      await addNoteVersion(noteId, { content: editContent, change_summary: "Edited Yellow Note" });
+      toast("New note version saved.", "success");
+      setEditingId(null);
+      setEditContent("");
       await loadNotes();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not save the edit.", "error");
-    } finally { setActionBusy(""); }
+    } finally {
+      setActionBusy("");
+    }
   }
 
   async function doSend(noteId: string) {
     setActionBusy(noteId);
     try {
       await sendNote(noteId);
-      toast("Note sent for approval.", "success");
+      toast("Yellow Note submitted for confirmation.", "success");
       await loadNotes();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not send the note.", "error");
-    } finally { setActionBusy(""); }
+      toast(e instanceof Error ? e.message : "Could not submit the note.", "error");
+    } finally {
+      setActionBusy("");
+    }
   }
 
   async function doConfirm(noteId: string) {
     setActionBusy(noteId);
     try {
       await confirmNote(noteId);
-      toast("Note confirmed and turned green.", "success");
+      toast("Note confirmed. Green Note is now read-only.", "success");
       await loadNotes();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not confirm the note.", "error");
-    } finally { setActionBusy(""); }
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function onUploadAttachment(noteId: string, event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setActionBusy(noteId);
+    try {
+      await uploadNoteAttachment(noteId, file);
+      toast("Attachment uploaded and linked to this note.", "success");
+      await loadNotes();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Attachment upload failed.", "error");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function onDownloadAttachment(assetId: string, filename: string) {
+    try {
+      await downloadNoteAttachment(assetId, filename);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Attachment download failed.", "error");
+    }
+  }
+
+  async function toggleHistory(noteId: string) {
+    if (historyOpenId === noteId) {
+      setHistoryOpenId(null);
+      return;
+    }
+    setHistoryOpenId(noteId);
+    if (historyByNote[noteId]) return;
+    try {
+      const result = await listNoteVersions(noteId);
+      setHistoryByNote(current => ({ ...current, [noteId]: result.items ?? [] }));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not load note history.", "error");
+    }
   }
 
   return <section className="dak-panel">
     <div className="dak-panel-head">
-      <div><h2>Notes on this file ({notes.length})</h2><p>Stacked noting — yellow (working) → sent → green (confirmed)</p></div>
-      <button className="dak-btn dak-btn-primary" onClick={() => setAddOpen(v => !v)} disabled={noteTypes.length === 0}>
-        {addOpen ? "Close" : "+ Add note"}
+      <div>
+        <h2>Office Notes ({notes.length})</h2>
+        <p>Yellow Notes are editable working notes. Confirmation creates an immutable Green Note.</p>
+      </div>
+      <button className="dak-btn dak-btn-primary" onClick={() => setAddOpen(v => !v)}>
+        {addOpen ? "Close" : "+ New Yellow Note"}
       </button>
     </div>
 
     {error && <div className="dak-notice dak-error" role="alert">{error}</div>}
-    {typesError && <div className="dak-notice dak-error">Note types failed to load: {typesError}</div>}
-    {noteTypes.length === 0 && !typesError &&
-      <div className="dak-notice">No note types configured. Add them under Master Data → Note Types, then refresh.</div>}
 
     {addOpen && <form className="dak-form" onSubmit={submitAdd}>
-      <div className="dak-field"><label htmlFor="noteType">Note type *</label>
-        <select id="noteType" required value={addForm.note_type}
-          onChange={e => setAddForm(f => ({ ...f, note_type: e.target.value }))}>
-          <option value="">— Select note type —</option>
-          {noteTypes.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
-        </select>
+      <div className="dak-field">
+        <label>Note Type</label>
+        <input value="Yellow Note" readOnly />
       </div>
-      <div className="dak-field"><label htmlFor="noteTitle">Note title (optional)</label>
+      <div className="dak-field">
+        <label htmlFor="noteTitle">Note Title (optional)</label>
         <input id="noteTitle" maxLength={500} value={addForm.note_title}
-          onChange={e => setAddForm(f => ({ ...f, note_title: e.target.value }))} placeholder="Optional short title"/>
+          onChange={e => setAddForm(v => ({ ...v, note_title: e.target.value }))}
+          placeholder="Short title for this noting" />
       </div>
-      <div className="dak-field dak-field-full"><label htmlFor="noteContent">Note content *</label>
-        <textarea id="noteContent" rows={5} value={addForm.content}
-          onChange={e => setAddForm(f => ({ ...f, content: e.target.value }))} placeholder="Write the note…"/>
+      <div className="dak-field dak-field-full">
+        <label htmlFor="noteContent">Note Content *</label>
+        <textarea id="noteContent" rows={12} value={addForm.content}
+          onChange={e => setAddForm(v => ({ ...v, content: e.target.value }))}
+          placeholder="Write the internal office noting here…" required />
       </div>
       <div className="dak-form-footer">
         <button type="button" className="dak-btn" onClick={() => setAddOpen(false)}>Cancel</button>
-        <button type="submit" className="dak-btn dak-btn-primary" disabled={busy}>{busy ? "Adding…" : "Add note"}</button>
+        <button type="submit" className="dak-btn dak-btn-primary" disabled={busy}>
+          {busy ? "Saving…" : "Create Yellow Note"}
+        </button>
       </div>
     </form>}
 
     {loading ? <div className="dak-empty">Loading notes…</div> :
-      notes.length === 0 ? <div className="dak-empty">No notes on this file yet. Add the first note.</div> :
+      notes.length === 0 ? <div className="dak-empty">No Office Notes on this file yet. Create the first Yellow Note.</div> :
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         {notes.map(note => (
-          <div key={note.id}
-            style={{
-              border: "1px solid #e2e8f0", borderRadius: "8px", padding: "0.9rem 1rem",
-              borderLeft: `4px solid ${STATUS_COLOR[note.note_status] ?? "#94a3b8"}`, background: "#fff",
-            }}>
+          <article key={note.id} style={{
+            border: "1px solid #e2e8f0", borderRadius: "8px", padding: "0.9rem 1rem",
+            borderLeft: `4px solid ${STATUS_COLOR[note.note_status] ?? "#94a3b8"}`, background: "#fff",
+          }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <strong>Note {note.note_number}{note.note_title ? ` — ${note.note_title}` : ""}
+              <strong>
+                Note {note.note_number}{note.note_title ? ` — ${note.note_title}` : ""}
                 <span className="dak-muted"> · {note.note_type}</span>
               </strong>
               <span className="dak-status">{STATUS_LABEL[note.note_status] ?? note.note_status}</span>
             </div>
 
             {editingId === note.id ? <>
-              <textarea rows={5} value={editContent} onChange={e => setEditContent(e.target.value)}
+              <textarea rows={12} value={editContent} onChange={e => setEditContent(e.target.value)}
                 style={{ width: "100%", marginTop: "0.5rem" }} />
               <div className="dak-form-footer" style={{ marginTop: "0.5rem" }}>
-                <button className="dak-btn" onClick={() => { setEditingId(null); setEditContent(""); }}>Cancel</button>
-                <button className="dak-btn dak-btn-primary" disabled={actionBusy === note.id} onClick={() => void saveEdit(note.id)}>
-                  {actionBusy === note.id ? "Saving…" : "Save as new version"}
+                <button className="dak-btn" type="button" onClick={() => { setEditingId(null); setEditContent(""); }}>Cancel</button>
+                <button className="dak-btn dak-btn-primary" type="button" disabled={actionBusy === note.id}
+                  onClick={() => void saveEdit(note.id)}>
+                  {actionBusy === note.id ? "Saving…" : "Save as New Version"}
                 </button>
               </div>
             </> : <>
-              <p style={{ whiteSpace: "pre-wrap", margin: "0.5rem 0" }}>{note.content_plain_text ?? "(no content)"}</p>
+              <div style={{ whiteSpace: "pre-wrap", margin: "0.75rem 0", minHeight: "2rem" }}>
+                {note.content_plain_text ?? "(no content)"}
+              </div>
               <div className="dak-muted" style={{ fontSize: "0.8rem" }}>
                 Created {displayDate(note.created_at)}
-                {note.sent_at ? ` · Sent ${displayDate(note.sent_at)}` : ""}
+                {note.sent_at ? ` · Submitted ${displayDate(note.sent_at)}` : ""}
                 {note.confirmed_at ? ` · Confirmed ${displayDate(note.confirmed_at)}` : ""}
-                {note.version_number ? ` · v${note.version_number}` : ""}
+                {note.version_number ? ` · Current v${note.version_number}` : ""}
               </div>
-              <div className="dak-form-footer" style={{ marginTop: "0.5rem" }}>
+
+              {note.attachments && note.attachments.length > 0 && <div style={{ marginTop: "0.75rem" }}>
+                <strong style={{ fontSize: "0.85rem" }}>Attachments ({note.attachments.length})</strong>
+                <ul style={{ marginTop: "0.35rem", display: "grid", gap: "0.3rem" }}>
+                  {note.attachments.map(attachment => (
+                    <li key={attachment.id} style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                      <span>📎 {attachment.original_filename}</span>
+                      {attachment.size_bytes ? <span className="dak-muted">{formatSize(attachment.size_bytes)}</span> : null}
+                      {attachment.version_number ? <span className="dak-muted">v{attachment.version_number}</span> : null}
+                      <button type="button" className="dak-btn"
+                        onClick={() => void onDownloadAttachment(attachment.document_asset_id, attachment.original_filename)}>
+                        Download
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>}
+
+              <div className="dak-form-footer" style={{ marginTop: "0.75rem" }}>
+                <button type="button" className="dak-btn" onClick={() => void toggleHistory(note.id)}>
+                  {historyOpenId === note.id ? "Hide Versions" : "Version History"}
+                </button>
                 {note.note_status === "WORKING" && <>
-                  <button className="dak-btn" onClick={() => { setEditingId(note.id); setEditContent(note.content_plain_text ?? ""); }}>Edit</button>
-                  <button className="dak-btn dak-btn-primary" disabled={actionBusy === note.id} onClick={() => void doSend(note.id)}>
-                    {actionBusy === note.id ? "Working…" : "Send for approval"}
+                  <button type="button" className="dak-btn"
+                    onClick={() => { setEditingId(note.id); setEditContent(note.content_plain_text ?? ""); }}>
+                    Edit
+                  </button>
+                  <label className="dak-btn" style={{ cursor: actionBusy === note.id ? "wait" : "pointer" }}>
+                    {actionBusy === note.id ? "Uploading…" : "Attach File"}
+                    <input type="file" hidden disabled={actionBusy === note.id}
+                      accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.ppt,.pptx,.txt"
+                      onChange={event => void onUploadAttachment(note.id, event)} />
+                  </label>
+                  <button type="button" className="dak-btn dak-btn-primary" disabled={actionBusy === note.id}
+                    onClick={() => void doSend(note.id)}>
+                    {actionBusy === note.id ? "Working…" : "Submit for Confirmation"}
                   </button>
                 </>}
                 {note.note_status === "SENT" && (
-                  <button className="dak-btn dak-btn-primary" disabled={actionBusy === note.id} onClick={() => void doConfirm(note.id)}>
-                    {actionBusy === note.id ? "Working…" : "Approve → Green"}
+                  <button type="button" className="dak-btn dak-btn-primary" disabled={actionBusy === note.id}
+                    onClick={() => void doConfirm(note.id)}>
+                    {actionBusy === note.id ? "Working…" : "Confirm → Green Note"}
                   </button>
                 )}
-                {note.note_status === "CONFIRMED" && <span className="dak-muted">Confirmed — read-only.</span>}
+                {note.note_status === "CONFIRMED" && <span className="dak-muted">Green Note is finalized and read-only.</span>}
               </div>
+              {historyOpenId === note.id && <div style={{ marginTop: "0.75rem", padding: "0.75rem", background: "#f8fafc", borderRadius: "6px" }}>
+                <strong>Version History</strong>
+                {(historyByNote[note.id] ?? []).map(version => (
+                  <div key={version.id} style={{ padding: "0.5rem 0", borderBottom: "1px solid #e2e8f0" }}>
+                    <b>Version {version.version_number}</b>
+                    <span className="dak-muted"> · {displayDate(version.created_at)} · {version.is_finalized ? "Finalized" : "Working"}</span>
+                    {version.change_summary && <div className="dak-muted">{version.change_summary}</div>}
+                  </div>
+                ))}
+                {!historyByNote[note.id] && <span className="dak-muted">Loading version history…</span>}
+              </div>}
             </>}
-          </div>
+          </article>
         ))}
       </div>}
   </section>;
