@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.config import settings
-from app.tasks import TaskCreate, _ensure_task_writes_enabled
+from app.tasks import TaskCreate, _ensure_not_self_review, _ensure_task_writes_enabled
 
 
 def test_task_requires_office_file_and_issuing_contact():
@@ -82,3 +82,16 @@ def test_task_mutations_are_allowed_only_on_explicit_clean_test_database(monkeyp
     monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
     monkeypatch.setattr(settings, "protected_database_names", {"smartdms_test", "smartdms_rebuild"})
     _ensure_task_writes_enabled(CurrentDatabaseSession("smartdms_test_clean"))
+
+
+
+def test_admin_assignee_cannot_review_own_task():
+    admin_id = uuid4()
+    with pytest.raises(HTTPException) as exc:
+        _ensure_not_self_review(admin_id, admin_id)
+    assert exc.value.status_code == 403
+    assert "different authorised Admin" in exc.value.detail
+
+
+def test_different_admin_can_review_assigned_task():
+    _ensure_not_self_review(uuid4(), uuid4())
