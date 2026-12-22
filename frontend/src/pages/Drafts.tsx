@@ -19,6 +19,7 @@ interface Draft {
   origin_type?: string;
   linked_work_task_number?: string | null;
   linked_work_task_title?: string | null;
+  approval_history?: { id: string; approval_sequence: number; approval_status: string; assigned_at?: string | null; decided_at?: string | null; decision_remarks?: string | null; approver_name?: string | null }[];
   enable_multi_sign?: boolean;
   approval_required?: boolean;
   language_name?: string;
@@ -877,6 +878,23 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                         </div>
                       </div>
                       <span className="text-xs rounded-full bg-gray-100 px-2 py-1">{version.version_status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selected.approval_history && selected.approval_history.length > 0 && (
+              <div className="mt-4 border rounded-md p-4">
+                <h3 className="font-semibold mb-2">Admin Approval History</h3>
+                <div className="space-y-2">
+                  {selected.approval_history.map(item => (
+                    <div key={item.id} className="border-b last:border-b-0 pb-2 text-sm">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <strong>Submission {item.approval_sequence} · {item.approval_status}</strong>
+                        <span className="text-xs text-gray-500">{item.decided_at ? new Date(item.decided_at).toLocaleString() : `Submitted ${item.assigned_at ? new Date(item.assigned_at).toLocaleString() : "—"}`}</span>
+                      </div>
+                      {item.approver_name && <div className="text-xs text-gray-500">Decided by {item.approver_name}</div>}
+                      {item.decision_remarks && <p className="mt-1 text-gray-700">{item.decision_remarks}</p>}
                     </div>
                   ))}
                 </div>
