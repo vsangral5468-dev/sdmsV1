@@ -124,7 +124,7 @@ export function Dispatch({ toast }: Props) {
       assigned_to_user_id: row.assigned_to_user_id ?? "",
       disposed_by_user_id: row.disposed_by_user_id ?? "",
       disposed_date: row.disposed_date?.slice(0, 10) ?? "",
-      reference_no: row.reference_no ?? "",
+      reference_no: row.delivery_reference ?? "",
       previous_reference_no: row.previous_reference_no ?? "",
       remarks: row.remarks ?? "",
     });
