@@ -939,12 +939,15 @@ def list_task_attachments(
         text("""
         SELECT ta.id, ta.document_asset_id,
                cd.original_filename, cd.mime_type, cd.file_size_bytes,
-               cd.created_at, cd.retention_type, COALESCE(cd.index_in_search, TRUE) AS index_in_search,
+               cd.created_at, cd.retention_type, cd.uploaded_by_user_id,
+               uploader.username AS uploaded_by_username,
+               COALESCE(cd.index_in_search, TRUE) AS index_in_search,
                ta.attachment_category,
                ('/api/ingestion/files/' || ta.document_asset_id::text) AS open_path
         FROM public.task_attachments ta
         JOIN public.central_documents cd ON cd.id::text = ta.document_asset_id::text
         JOIN public.work_tasks t ON t.id = ta.task_id
+        LEFT JOIN public.users uploader ON uploader.id = cd.uploaded_by_user_id
         WHERE ta.task_id::text = :task_id
         ORDER BY ta.created_at, ta.id
         """),
