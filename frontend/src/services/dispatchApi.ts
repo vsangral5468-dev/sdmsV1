@@ -107,7 +107,7 @@ export function listDispatches(q?: string): Promise<{ items: DispatchRow[]; coun
   const query = new URLSearchParams();
   if (q?.trim()) query.set("q", q.trim());
   query.set("limit", "100");
-  return request(`/api/dispatch?${query.toString()}`);
+  return request(`/api/dispatch/register?${query.toString()}`);
 }
 
 export function getDispatch(id: string): Promise<{ dispatch: Record<string, unknown>; recipients: Record<string, unknown>[] }> {
@@ -130,9 +130,9 @@ export type DispatchRegisterUpdate = {
 };
 
 export function updateDispatchRegister(id: string, payload: DispatchRegisterUpdate): Promise<{ id: string; updated: boolean }> {
-  return request(`/api/dispatch/${encodeURIComponent(id)}/register`, { method: "PATCH", body: JSON.stringify(payload) });
+  return request(`/api/dispatch/register/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) });
 }
 
 export function deleteDispatchRegisterEntry(id: string): Promise<{ id: string; deleted: boolean }> {
-  return request(`/api/dispatch/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return request(`/api/dispatch/register/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
