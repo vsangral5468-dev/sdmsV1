@@ -644,7 +644,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <h2 className="text-xl font-bold">{selected.draft_title}</h2>
                 <p className="text-sm text-gray-500 font-mono">{selected.draft_number}</p>
               </div>
-              <button onClick={() => setSelected(null)} className="text-gray-500 hover:text-gray-700 text-2xl">×</button>
+              <div className="flex items-center gap-3">
+                <button onClick={() => toast("Digital signing is not available yet. This draft has not been signed.", "info")} className="px-3 py-1 rounded border border-amber-500 text-amber-700 text-sm">Sign</button>
+                <button onClick={() => setSelected(null)} className="text-gray-500 hover:text-gray-700 text-2xl">×</button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div><strong>Subject:</strong> {selected.subject || "—"}</div>
