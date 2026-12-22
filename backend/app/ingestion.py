@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ingestion", tags=["Document Ingestion"])
 
 MAX_SIZE = 200 * 1024 * 1024
-ALLOWED_CONTEXT_TYPES = {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE", "DIRECT_UPLOAD"}
+ALLOWED_CONTEXT_TYPES = {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE", "DRAFT_VERSION", "DIRECT_UPLOAD"}
 
 
 def _user_role(db: Session, user) -> str:
@@ -279,13 +279,15 @@ async def upload_and_index(
     if not index_in_search and context_type != "TASK":
         raise HTTPException(status_code=422, detail="Search indexing can only be disabled for task attachments.")
     if context_type not in ALLOWED_CONTEXT_TYPES:
-        raise HTTPException(status_code=422, detail="Invalid context_type. Use DAK, TASK, TASK_NOTE, OFFICE_NOTE, or DIRECT_UPLOAD.")
-    if context_type in {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE"} and not normalized_context_id:
+        raise HTTPException(status_code=422, detail="Invalid context_type. Use DAK, TASK, TASK_NOTE, OFFICE_NOTE, DRAFT_VERSION, or DIRECT_UPLOAD.")
+    if context_type in {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE", "DRAFT_VERSION"} and not normalized_context_id:
         raise HTTPException(status_code=422, detail=f"context_id is required for {context_type} uploads.")
 
     task_id_for_attachment = None
     note_id_for_attachment = None
     note_version_id_for_attachment = None
+    draft_id_for_attachment = None
+    draft_version_id_for_attachment = None
     receipt_id_for_attachment = None
     office_file_id = None
     pertains_to_type = None
@@ -367,6 +369,42 @@ async def upload_and_index(
         section_id = str(task["section_id"]) if task.get("section_id") else None
         category_id = str(task["category_id"]) if task.get("category_id") else None
         subcategory_id = str(task["subcategory_id"]) if task.get("subcategory_id") else None
+
+    elif context_type == "DRAFT_VERSION":
+        try:
+            normalized_context_id = str(UUID(normalized_context_id))
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=422, detail="DRAFT_VERSION context_id must be a valid version UUID.") from None
+        version = db.execute(text("""
+            SELECT dv.id::text AS id, dv.draft_id::text AS draft_id,
+                   dv.is_immutable, d.draft_status, d.office_file_id::text AS office_file_id,
+                   d.created_by_user_id::text AS created_by_user_id
+            FROM public.draft_versions dv
+            JOIN public.drafts d ON d.id::text=dv.draft_id::text
+            WHERE dv.id::text=:vid
+        """), {"vid": normalized_context_id}).mappings().first()
+        if not version:
+            raise HTTPException(status_code=404, detail="Draft version not found.")
+        if version["draft_status"] not in {"DRAFT", "WORKING"} or version["is_immutable"]:
+            raise HTTPException(status_code=409, detail="Attachments can only be added to the current working draft version.")
+        if not _is_admin_user(db, user):
+            can_update_drafts = db.execute(text("""
+                SELECT 1
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+                JOIN public.role_permissions rp ON rp.role_id=r.id
+                JOIN public.app_permissions p ON p.id=rp.permission_id AND p.is_active=true
+                WHERE ur.user_id::text=:uid AND p.permission_code='drafts.update'
+                LIMIT 1
+            """), {"uid": str(user.id)}).scalar()
+            if not can_update_drafts:
+                raise HTTPException(status_code=403, detail="Missing permission: drafts.update.")
+        draft_id_for_attachment = str(version["draft_id"])
+        draft_version_id_for_attachment = normalized_context_id
+        office_file_id = str(version["office_file_id"])
+        section_id = db.execute(text("""
+            SELECT section_id::text FROM public.office_files WHERE id::text=:fid
+        """), {"fid": office_file_id}).scalar()
 
     elif context_type == "OFFICE_NOTE":
         try:
@@ -575,6 +613,27 @@ async def upload_and_index(
                     "sha256": sha256_hex, "user_id": user_id,
                 },
             )
+        if context_type == "DRAFT_VERSION":
+            next_order = db.execute(text("""
+                SELECT COALESCE(MAX(display_order), 0) + 1
+                FROM public.draft_version_attachments WHERE draft_version_id::text=:vid
+            """), {"vid": draft_version_id_for_attachment}).scalar()
+            db.execute(text("""
+                INSERT INTO public.draft_version_attachments
+                    (draft_id, draft_version_id, document_asset_id, attachment_role,
+                     display_order, description, uploaded_by_user_id, uploaded_at, is_required)
+                VALUES
+                    (:did, :vid, :asset_id, 'SUPPORTING', :display_order,
+                     :description, :uid, now(), false)
+            """), {
+                "did": draft_id_for_attachment,
+                "vid": draft_version_id_for_attachment,
+                "asset_id": asset_id,
+                "display_order": int(next_order or 1),
+                "description": original_name[:500],
+                "uid": user_id,
+            })
+
         if context_type == "OFFICE_NOTE":
             next_order = db.execute(text("""
                 SELECT COALESCE(MAX(display_order), 0) + 1
@@ -806,6 +865,23 @@ def download_file(
         ).first()
         if not receipt_access:
             raise HTTPException(status_code=403, detail="This DAK is not assigned to your account.")
+    elif context_type == "DRAFT_VERSION" and row["context_id"]:
+        can_read_drafts = db.execute(text("""
+            SELECT 1
+            FROM public.user_roles ur
+            JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+            JOIN public.role_permissions rp ON rp.role_id=r.id
+            JOIN public.app_permissions p ON p.id=rp.permission_id AND p.is_active=true
+            WHERE ur.user_id::text=:uid AND p.permission_code='drafts.read'
+            LIMIT 1
+        """), {"uid": str(user.id)}).scalar()
+        if not can_read_drafts:
+            raise HTTPException(status_code=403, detail="Missing permission: drafts.read.")
+        version_exists = db.execute(text("""
+            SELECT 1 FROM public.draft_versions WHERE id::text=:vid
+        """), {"vid": str(row["context_id"])}).scalar()
+        if not version_exists:
+            raise HTTPException(status_code=404, detail="Draft version not found.")
     elif context_type == "OFFICE_NOTE" and row["context_id"]:
         can_read_notes = db.execute(text("""
             SELECT 1
