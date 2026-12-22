@@ -833,7 +833,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                   {taskAttachments.length === 0 ? <p className="field-help">Upload working documents below first, then select them here.</p> : taskAttachments.filter(file => file.uploaded_by_username === user.username).map(file => <label key={file.id} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <input type="checkbox" checked={submissionAttachmentIds.includes(file.id)} onChange={event => setSubmissionAttachmentIds(current => event.target.checked ? [...current, file.id] : current.filter(id => id !== file.id))} />
                     {file.original_filename || file.document_asset_id} · {(file.attachment_category || 'TASK_ATTACHMENT').replaceAll('_', ' ')}
-                  </label>)}}
+                  </label>)}
                 </div>}
                 <div className="form-actions">
                   {availableActions(taskDetail ?? selectedTask).map(item => <button key={item.action} className={`button ${item.tone === 'primary' ? 'primary' : 'secondary'}`} type="button" disabled={actionBusy} onClick={() => void changeStatus(item.action)}>{actionBusy ? 'Updating…' : item.label}</button>)}
