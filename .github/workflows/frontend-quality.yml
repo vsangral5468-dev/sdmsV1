@@ -1,4 +1,4 @@
-name: Frontend quality # Drafts & Dispatch validation
+name: Frontend quality # Drafts & Dispatch validation — final UI refresh
 
 on:
   workflow_dispatch:
