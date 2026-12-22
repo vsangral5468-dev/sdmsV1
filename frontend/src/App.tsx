@@ -8,7 +8,7 @@ import { Dashboard } from './pages/Dashboard';
 import { DakRegister } from './pages/DakRegister';
 import { Documents } from './pages/Documents';
 import { SearchOCR } from './pages/SearchOCR';
-import { Drafts } from './pages/Drafts';
+import { DraftsAndNotes } from './pages/DraftsAndNotes';
 import { Dispatch } from './pages/Dispatch';
 import { Approvals } from './pages/Approvals';
 import { Reports } from './pages/Reports';
@@ -235,7 +235,7 @@ export default function App() {
       case 'Master Data': return <MasterData token={token} toast={toast}/>;
       case 'Documents': return <Documents toast={toast}/>;
       case 'Search & OCR': return <SearchOCR token={token} toast={toast}/>;
-      case 'Drafts & Notes': return <Drafts toast={toast}/>;
+      case 'Drafts & Notes': return <DraftsAndNotes toast={toast}/>;
       case 'Office Files': return <OfficeFiles toast={toast}/>;
       case 'Work Tasks': return <WorkTasks token={token} user={user} toast={toast}/>;
       case 'Dispatch': return <Dispatch toast={toast}/>;
