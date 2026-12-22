@@ -27,7 +27,10 @@ def test_selected_clean_database_is_allowed(monkeypatch):
     monkeypatch.setattr(
         database_safety,
         "settings",
-        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_test_clean"),
+        SimpleNamespace(
+            database_url="postgresql://user:pass@localhost/smartdms_test_clean",
+            protected_database_names={"smartdms_rebuild", "smartdms_test"},
+        ),
     )
 
     database_safety.require_configured_database(
@@ -39,7 +42,10 @@ def test_mismatched_database_is_blocked(monkeypatch):
     monkeypatch.setattr(
         database_safety,
         "settings",
-        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_test_clean"),
+        SimpleNamespace(
+            database_url="postgresql://user:pass@localhost/smartdms_test_clean",
+            protected_database_names={"smartdms_rebuild", "smartdms_test"},
+        ),
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -56,7 +62,10 @@ def test_rebuild_database_remains_the_default_target(monkeypatch):
     monkeypatch.setattr(
         database_safety,
         "settings",
-        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_rebuild"),
+        SimpleNamespace(
+            database_url="postgresql://user:pass@localhost/smartdms_rebuild",
+            protected_database_names=set(),
+        ),
     )
 
     database_safety.require_configured_database(
