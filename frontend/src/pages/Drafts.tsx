@@ -46,7 +46,6 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [draftTitle, setDraftTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [draftFormat, setDraftFormat] = useState("LETTER");
-  const [referenceType, setReferenceType] = useState("OFFICE_FILE");
   const [originType, setOriginType] = useState("FILE_CORRESPONDENCE");
   const [draftNature, setDraftNature] = useState("");
   const [linkedWorkTaskId, setLinkedWorkTaskId] = useState("");
@@ -251,7 +250,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
   function resetForm() {
     setDraftTitle(""); setSubject(""); setDraftFormat("LETTER");
-    setReferenceType("OFFICE_FILE"); setOriginType("FILE_CORRESPONDENCE"); setDraftNature("");
+    setOriginType("FILE_CORRESPONDENCE"); setDraftNature("");
     setSourceReceiptId(""); setOfficeFileId(""); setReferenceNumber(""); setLinkedWorkTaskId("");
     setDraftContent(""); setSelectedContactIds([]);
     setSectionId(""); setCategoryId(""); setSubcategoryId("");
