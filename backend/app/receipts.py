@@ -79,11 +79,22 @@ def _guard_database(db: Session) -> None:
 
 
 def _is_admin_user(db: Session, user: Any) -> bool:
-    role = db.execute(
-        text("SELECT role FROM public.users WHERE id=:uid AND is_active=TRUE"),
+    return bool(db.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.users u
+                WHERE u.id = :uid AND u.is_active = TRUE
+                  AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
+            ) OR EXISTS (
+                SELECT 1
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
+                WHERE ur.user_id = :uid
+                  AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+            )
+        """),
         {"uid": user.id},
-    ).scalar()
-    return str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}
+    ).scalar_one())
 
 
 def _require_receipt_access(db: Session, receipt_id: str, user: Any) -> None:
@@ -117,10 +128,7 @@ def _require_receipt_access(db: Session, receipt_id: str, user: Any) -> None:
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
-    role = db.execute(
-        text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}
-    ).scalar()
-    if str(role or "").lower() == "admin":
+    if _is_admin_user(db, user):
         return
     granted = set(
         db.execute(
