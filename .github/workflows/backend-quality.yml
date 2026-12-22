@@ -2,7 +2,7 @@ name: Backend quality
 
 on:
   push:
-    branches: [integration/work-tasks-isolated-validation, feature/search-preview-download, feature/work-tasks-workflow]
+    branches: [integration/work-tasks-isolated-validation, feature/search-preview-download, feature/work-tasks-workflow, feature/drafts-notes-dispatch-workflow]
     paths:
       - "backend/**"
       - ".github/workflows/backend-quality.yml"
