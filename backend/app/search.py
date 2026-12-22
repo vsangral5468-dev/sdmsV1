@@ -32,7 +32,7 @@ def _allowed_document_ids(db: Session, user: Any) -> list[str] | None:
                 FROM public.user_roles ur
                 JOIN public.app_roles r ON r.id = ur.role_id AND r.is_active = TRUE
                 WHERE ur.user_id = :uid
-                  AND r.role_code IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+                  AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
             )
         """),
         {"uid": user.id},
