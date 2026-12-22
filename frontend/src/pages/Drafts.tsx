@@ -152,11 +152,11 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (err) { console.error(err); }
   }
 
-  async function searchDakReceipts(q: string) {
+  async function searchDakReceipts(q: string, fileId = officeFileId) {
     const token = localStorage.getItem('smartdms_access_token');
     if (!token) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/references/dak-receipts?q=${encodeURIComponent(q)}`, {
+      const res = await fetch(`${API_BASE_URL}/api/drafts/references/dak-receipts?q=${encodeURIComponent(q)}&office_file_id=${encodeURIComponent(fileId)}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) { const d = await res.json(); setDakReceipts(d.items || []); }
@@ -340,7 +340,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </select>
               <label className="block text-sm font-medium text-gray-700 mt-3 mb-1">Step 2 — Select Office File *</label>
               <input type="text" disabled={!sectionId} placeholder={sectionId ? "Search this section's files by number or title..." : "Select a section first"} onChange={e => searchOfficeFiles(e.target.value, sectionId)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2 disabled:bg-gray-100" />
-              <select required disabled={!sectionId} value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
+              <select required disabled={!sectionId} value={officeFileId} onChange={e => { const nextFileId = e.target.value; setOfficeFileId(nextFileId); setSourceReceiptId(""); setLinkedWorkTaskId(""); void loadTasksForFile(nextFileId); if (originType === "DAK_REPLY" && nextFileId) void searchDakReceipts("", nextFileId); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
                 <option value="">{sectionId ? "— Select Office File —" : "— Select Section First —"}</option>
                 {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
               </select>
@@ -391,7 +391,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 2 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
-                  <select required value={originType} onChange={e => { setOriginType(e.target.value); setSourceReceiptId(""); setLinkedWorkTaskId(""); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if (next === "DAK_REPLY" && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
                     <option value="DAK_REPLY">Reply to Registered Correspondence</option>
                     <option value="TASK_CORRESPONDENCE">Task-Related Correspondence</option>
                     <option value="FILE_CORRESPONDENCE">New Correspondence on Office File</option>
