@@ -851,18 +851,20 @@ def update_draft_status(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.update")
-    if new_status not in DRAFT_STATUSES:
-        raise HTTPException(422, f"Invalid status. Must be one of {DRAFT_STATUSES}")
+    if new_status not in {"DRAFT", "WORKING"}:
+        raise HTTPException(403, "Approval, rejection and dispatch statuses can only be changed by their workflow actions.")
 
     row = (
         db.execute(
-            text("SELECT id FROM public.drafts WHERE id::text = :id"), {"id": draft_id}
+            text("SELECT id, draft_status FROM public.drafts WHERE id::text = :id"), {"id": draft_id}
         )
         .mappings()
         .first()
     )
     if not row:
         raise HTTPException(404, "Draft not found")
+    if row["draft_status"] not in {"DRAFT", "WORKING"}:
+        raise HTTPException(409, "This draft status is controlled by the approval and dispatch workflow.")
 
     db.execute(
         text("""
