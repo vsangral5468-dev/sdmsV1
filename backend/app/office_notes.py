@@ -1,9 +1,8 @@
 """Office Notes API for the existing SmartDMS schema.
 
-Safety: every request is guarded to smartdms_rebuild. This module does not create
-or alter tables. Notes are numbered automatically per file (1, 2, 3...). Lifecycle:
-WORKING (yellow, editable) -> SENT (submitted for approval) -> CONFIRMED (green,
-finalized and read-only). Confirming finalizes the current note version.
+Notes are numbered per Office File. Yellow notes remain editable while working;
+confirmation finalizes the current version and turns the note Green/read-only.
+Database access is restricted to the explicitly configured, unprotected database.
 """
 
 import hashlib
@@ -22,7 +21,6 @@ from app.database_safety import require_configured_database
 
 router = APIRouter(prefix="/api/office-notes", tags=["Office Notes"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 NOTE_MASTER_TABLES = {
     "note-types": ("note_types", "type_name"),
@@ -49,6 +47,19 @@ def _guard_database(db: Session) -> None:
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
+    is_admin = db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM public.users
+            WHERE id::text=:uid AND lower(role) IN ('admin', 'system_admin', 'super_admin')
+        ) OR EXISTS (
+            SELECT 1 FROM public.user_roles ur
+            JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+            WHERE ur.user_id::text=:uid
+              AND upper(r.role_code) IN ('ADMIN', 'SYSTEM_ADMIN', 'SUPER_ADMIN')
+        )
+    """), {"uid": str(user.id)}).scalar()
+    if is_admin:
+        return
     granted = set(
         db.execute(
             text("""
@@ -155,7 +166,23 @@ def list_notes_for_file(
         SELECT n.id, n.note_number, n.note_type, n.note_title, n.note_status,
                n.created_at, n.sent_at, n.confirmed_at, n.current_version_id,
                nv.content_plain_text, nv.content_html, nv.version_number, nv.is_finalized,
-               nv.change_summary
+               nv.change_summary,
+               COALESCE((
+                   SELECT json_agg(json_build_object(
+                       'id', na.id::text,
+                       'document_asset_id', da.id::text,
+                       'original_filename', da.original_filename,
+                       'mime_type', da.mime_type,
+                       'size_bytes', da.size_bytes,
+                       'description', na.description,
+                       'attachment_role', na.attachment_role,
+                       'version_number', av.version_number
+                   ) ORDER BY na.display_order, na.uploaded_at)
+                   FROM public.note_attachments na
+                   JOIN public.document_assets da ON da.id::text=na.document_asset_id::text
+                   LEFT JOIN public.note_versions av ON av.id::text=na.note_version_id::text
+                   WHERE na.note_id::text=n.id::text
+               ), '[]'::json) AS attachments
         FROM public.office_notes n
         LEFT JOIN public.note_versions nv ON nv.id = n.current_version_id
         WHERE n.office_file_id = :fid
@@ -187,6 +214,15 @@ def create_note(
     )
     if not file_row:
         raise HTTPException(status_code=404, detail="Office file not found")
+    if payload.note_type.strip().upper() != "YELLOW":
+        raise HTTPException(status_code=422, detail="New notes must start as Yellow Notes. Green Notes are created only by confirmation.")
+    active_type = db.execute(text("""
+        SELECT 1 FROM public.note_types
+        WHERE lower(type_name)='yellow' AND is_active=true
+        LIMIT 1
+    """)).scalar()
+    if not active_type:
+        raise HTTPException(status_code=422, detail="Yellow note type is not configured in Master Data.")
 
     try:
         # Auto-number per file, serialized by an advisory lock on the file.
@@ -267,6 +303,26 @@ def create_note(
             status_code=422,
             detail="Note could not be saved. Check the file and note type; no partial note was committed.",
         )
+
+
+@router.get("/{note_id}/versions")
+def list_note_versions(
+    note_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "notes.read")
+    _note_or_404(db, note_id)
+    rows = db.execute(text("""
+        SELECT id::text AS id, version_number, content_plain_text, content_html,
+               content_hash_sha256, version_kind, created_by_user_id, created_at,
+               change_summary, is_finalized, finalized_at, finalized_by_user_id
+        FROM public.note_versions
+        WHERE note_id::text=:nid
+        ORDER BY version_number DESC
+    """), {"nid": note_id}).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
 @router.post("/{note_id}/versions", status_code=201)
@@ -404,7 +460,7 @@ def confirm_note(
         db.execute(
             text("""
             UPDATE public.office_notes
-            SET note_status='CONFIRMED', confirmed_at=:at, confirmed_by_user_id=:uid,
+            SET note_type='GREEN', note_status='CONFIRMED', confirmed_at=:at, confirmed_by_user_id=:uid,
                 record_version=record_version+1
             WHERE id=:nid
         """),
