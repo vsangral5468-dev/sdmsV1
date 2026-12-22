@@ -436,7 +436,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 3 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
-                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if (next === "DAK_REPLY" && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if ((next === "DAK_REPLY" || next === "TASK_CORRESPONDENCE") && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
                     <option value="DAK_REPLY">Reply to Registered Correspondence</option>
                     <option value="TASK_CORRESPONDENCE">Task-Related Correspondence</option>
                     <option value="FILE_CORRESPONDENCE">New Correspondence on Office File</option>
