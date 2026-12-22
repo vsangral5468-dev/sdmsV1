@@ -1,4 +1,4 @@
-name: Backend quality
+name: Backend quality # Drafts & Dispatch validation
 
 on:
   push:
