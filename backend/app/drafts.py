@@ -532,6 +532,17 @@ def get_draft(
     )
     data["versions"] = [dict(v) for v in versions]
 
+    approvals = db.execute(text("""
+        SELECT da.id::text AS id, da.approval_sequence, da.approval_status,
+               da.assigned_at, da.decided_at, da.decision_remarks,
+               approver.display_name AS approver_name
+        FROM public.draft_approvals da
+        LEFT JOIN public.users approver ON approver.id::text=da.approver_user_id::text
+        WHERE da.draft_id::text=:did
+        ORDER BY da.approval_sequence DESC, da.assigned_at DESC
+    """), {"did": draft_id}).mappings().all()
+    data["approval_history"] = [dict(item) for item in approvals]
+
     return data
 
 
