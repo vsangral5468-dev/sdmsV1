@@ -307,7 +307,7 @@ async def upload_and_index(
         ).mappings().first()
         if not receipt:
             raise HTTPException(status_code=404, detail="DAK receipt not found.")
-        if not _is_admin_role(_user_role(db, user)):
+        if not _is_admin_user(db, user):
             assigned = db.execute(
                 text("""
                     SELECT 1
@@ -666,12 +666,7 @@ def repair_dak_index(
 
 
 def _require_dak_read_permission(db: Session, user) -> None:
-    role = db.execute(
-        text("SELECT role FROM public.users WHERE id=:uid"),
-        {"uid": user.id},
-    ).scalar()
-
-    if _is_admin_role(str(role or "")):
+    if _is_admin_user(db, user):
         return
 
     granted = set(
@@ -717,8 +712,7 @@ def download_file(
         raise HTTPException(status_code=404, detail="Document not found.")
 
     context_type = str(row["context_type"] or "").upper()
-    role = _user_role(db, user)
-    if _is_admin_role(role):
+    if _is_admin_user(db, user):
         pass
     elif context_type == "DIRECT_UPLOAD":
         if str(row["uploaded_by_user_id"] or "") != str(user.id):
