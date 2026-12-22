@@ -95,3 +95,11 @@ def test_admin_assignee_cannot_review_own_task():
 
 def test_different_admin_can_review_assigned_task():
     _ensure_not_self_review(uuid4(), uuid4())
+
+
+
+def test_self_review_guard_compares_uuid_and_string_ids():
+    admin_id = uuid4()
+    with pytest.raises(HTTPException) as exc:
+        _ensure_not_self_review(admin_id, str(admin_id))
+    assert exc.value.status_code == 403
