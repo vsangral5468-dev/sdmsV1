@@ -396,7 +396,9 @@ def list_drafts(
                pl.priority_name AS priority_name,
                ct.type_name AS communication_type_name,
                lg.language_name AS language_name,
-               rt.type_name AS recipient_type_name
+               rt.type_name AS recipient_type_name,
+               wt.task_number AS linked_work_task_number,
+               wt.title AS linked_work_task_title
         FROM public.drafts d
         LEFT JOIN public.office_files f ON f.id::text = d.office_file_id::text
         LEFT JOIN public.document_receipts r ON r.id::text = d.source_receipt_id::text
@@ -460,6 +462,7 @@ def get_draft(
         LEFT JOIN public.communication_types ct ON ct.id::text = d.communication_type_id::text
         LEFT JOIN public.languages lg ON lg.id::text = d.language_id::text
         LEFT JOIN public.recipient_types rt ON rt.id::text = d.recipient_type_id::text
+        LEFT JOIN public.work_tasks wt ON wt.id::text=d.linked_work_task_id::text
         WHERE d.id::text = :id
     """),
             {"id": draft_id},
