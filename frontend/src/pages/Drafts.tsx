@@ -368,7 +368,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Related Work Task *</label>
                 <select required value={linkedWorkTaskId} onChange={e => setLinkedWorkTaskId(e.target.value)} disabled={!officeFileId} className="w-full border border-gray-300 rounded px-3 py-2">
                   <option value="">— Select task from this Office File —</option>
-                  {workTasks.map(t => <option key={t.id} value={t.id}>{t.diary_number || t.id} — {t.subject || ""}</option>)}
+                  {workTasks.map(t => <option key={t.id} value={t.id}>{t.task_number || t.id} — {t.title || ""} ({t.status || ""})</option>)}
                 </select>
               </div>}
               <div className="mt-3">
