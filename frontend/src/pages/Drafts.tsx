@@ -15,7 +15,7 @@ const ORIGINS = [
 
 export function Drafts({ toast }: { toast: ToastFn }) {
   const token = localStorage.getItem("smartdms_access_token") ?? "";
-  const headers = { Authorization: \`Bearer \${token}\` };
+  const headers = { Authorization: `Bearer ${token}` };
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [sections, setSections] = useState<Item[]>([]);
   const [files, setFiles] = useState<Item[]>([]);
@@ -42,15 +42,15 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [search, setSearch] = useState("");
 
   const request = useCallback(async (path: string) => {
-    const response = await fetch(\`\${API_BASE_URL}\${path}\`, { headers });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || \`Request failed (\${response.status})\`);
+    const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `Request failed (${response.status})`);
     return response.json();
   }, [token]);
 
   const loadDrafts = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await request(\`/api/drafts?q=\${encodeURIComponent(search)}\`);
+      const data = await request(`/api/drafts?q=${encodeURIComponent(search)}`);
       setDrafts(data.items ?? []);
     } catch (error) { toast(error instanceof Error ? error.message : "Unable to load drafts.", "error"); }
     finally { setLoading(false); }
@@ -70,7 +70,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     setSectionId(id); setFileId(""); setDakId(""); setTaskId(""); setFiles([]); setDaks([]); setTasks([]);
     if (!id) return;
     try {
-      const data = await request(\`/api/drafts/references/office-files?section_id=\${encodeURIComponent(id)}&q=\`);
+      const data = await request(`/api/drafts/references/office-files?section_id=${encodeURIComponent(id)}&q=`);
       setFiles(data.items ?? []);
     } catch (error) { toast(error instanceof Error ? error.message : "Unable to load Office Files.", "error"); }
   };
@@ -80,8 +80,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     if (!id) return;
     try {
       const [dakData, taskData] = await Promise.all([
-        request(\`/api/drafts/references/dak-receipts?q=\`),
-        request(\`/api/drafts/references/work-tasks?office_file_id=\${encodeURIComponent(id)}\`),
+        request(`/api/drafts/references/dak-receipts?q=`),
+        request(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(id)}`),
       ]);
       setDaks((dakData.items ?? []).filter((item: Item & { office_file_id?: string }) => item.office_file_id === id));
       setTasks(taskData.items ?? []);
@@ -115,10 +115,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     body.set("approval_required", String(approvalRequired)); body.set("enable_multi_sign", "false"); body.set("content", content);
     pertains.forEach(id => body.append("pertains_to_ids", id));
     try {
-      const response = await fetch(\`\${API_BASE_URL}/api/drafts\`, { method: "POST", headers, body });
+      const response = await fetch(`${API_BASE_URL}/api/drafts`, { method: "POST", headers, body });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.detail || \`Draft creation failed (\${response.status})\`);
-      toast(\`Draft \${result.draft_number} created.\`, "success");
+      if (!response.ok) throw new Error(result.detail || `Draft creation failed (${response.status})`);
+      toast(`Draft ${result.draft_number} created.`, "success");
       setFormOpen(false); setTitle(""); setSubject(""); setContent(""); setPertains([]); setReferenceNumber("");
       await loadDrafts();
     } catch (error) { toast(error instanceof Error ? error.message : "Draft could not be created.", "error"); }
@@ -185,10 +185,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             <p>Search and select multiple contacts. No keyboard shortcut is required.</p>
             <input className="input" placeholder="Search contacts…" value={search} onChange={e => setSearch(e.target.value)} />
             <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 10 }}>
-              {contacts.filter(c => \`\${c.name} \${c.designation ?? ""} \${c.organization ?? ""}\`.toLowerCase().includes(search.toLowerCase())).map(c =>
+              {contacts.filter(c => `${c.name} ${c.designation ?? ""} ${c.organization ?? ""}`.toLowerCase().includes(search.toLowerCase())).map(c =>
                 <label key={c.id} style={{ display: "flex", gap: 10, padding: 6, alignItems: "center" }}>
                   <input type="checkbox" checked={pertains.includes(c.id)} onChange={e => setPertains(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))} />
-                  <span>{c.name} {c.designation ? \`— \${c.designation}\` : ""} <small>({c.identity_scope ?? "EXTERNAL"}{c.organization ? \` · \${c.organization}\` : ""})</small></span>
+                  <span>{c.name} {c.designation ? `— ${c.designation}` : ""} <small>({c.identity_scope ?? "EXTERNAL"}{c.organization ? ` · ${c.organization}` : ""})</small></span>
                 </label>
               )}
               {contacts.length === 0 && <p>No contacts available.</p>}
@@ -225,7 +225,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
             <tbody>{drafts.map(d => <tr key={d.id}>
               <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong><br />{d.subject}</td>
-              <td>{d.office_file_number ?? "Office File"}{d.source_diary_number ? \` · \${d.source_diary_number}\` : ""}{d.work_task_id ? \` · Task \${d.work_task_id}\` : ""}</td>
+              <td>{d.office_file_number ?? "Office File"}{d.source_diary_number ? ` · ${d.source_diary_number}` : ""}{d.work_task_id ? ` · Task ${d.work_task_id}` : ""}</td>
               <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td>
             </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
           </table>
