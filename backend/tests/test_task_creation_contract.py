@@ -82,3 +82,36 @@ def test_task_mutations_are_allowed_only_on_explicit_clean_test_database(monkeyp
     monkeypatch.setattr(settings, "task_writes_database", "smartdms_test_clean")
     monkeypatch.setattr(settings, "protected_database_names", {"smartdms_test", "smartdms_rebuild"})
     _ensure_task_writes_enabled(CurrentDatabaseSession("smartdms_test_clean"))
+
+
+
+def test_rbac_admin_role_receives_full_task_permissions_without_legacy_role_column():
+    from app.tasks import _permissions_for_role
+
+    permissions = _permissions_for_role("employee", has_admin_role=True)
+
+    assert "tasks.read_all" in permissions
+    assert "tasks.assign" in permissions
+    assert "tasks.review" in permissions
+    assert "tasks.close" in permissions
+
+
+def test_inactive_or_unrecognised_user_role_receives_no_task_permissions():
+    from app.tasks import _permissions_for_role
+
+    assert _permissions_for_role(None) == set()
+    assert _permissions_for_role("") == set()
+
+
+def test_regular_employee_receives_only_own_task_permissions():
+    from app.tasks import _permissions_for_role
+
+    permissions = _permissions_for_role("employee")
+
+    assert permissions == {
+        "tasks.read_own",
+        "tasks.update_own",
+        "tasks.notes.create",
+        "dak.read",
+    }
+    assert "tasks.review" not in permissions
