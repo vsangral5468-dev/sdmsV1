@@ -352,6 +352,8 @@ def submit_draft(
             UPDATE public.drafts SET draft_status=:status, updated_at=:at
             WHERE id::text=:did
         """), {"status": status, "at": now, "did": draft_id})
+        if status == "APPROVED":
+            _ensure_dispatch_register(db, draft_id)
         _audit(db, draft_id, "DRAFT_SUBMITTED", str(user.id), {
             "draft_status": status,
             "approval_mode": "SINGLE_ADMIN" if draft["approval_required"] else "NOT_REQUIRED",
