@@ -87,8 +87,18 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
 
   useEffect(() => {
-    if (sectionId) loadCategories(sectionId);
-    else { queueMicrotask(() => { setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId(""); }); }
+    if (sectionId) {
+      loadCategories(sectionId);
+      setOfficeFileId("");
+      setOfficeFiles([]);
+      setLinkedWorkTaskId("");
+      setWorkTasks([]);
+    } else {
+      queueMicrotask(() => {
+        setCategories([]); setCategoryId(""); setSubcategories([]); setSubcategoryId("");
+        setOfficeFileId(""); setOfficeFiles([]); setLinkedWorkTaskId(""); setWorkTasks([]);
+      });
+    }
   }, [sectionId]);
 
   useEffect(() => {
@@ -168,15 +178,23 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (err) { console.error(err); }
   }
 
-  async function searchOfficeFiles(q: string) {
+  async function searchOfficeFiles(q: string, sid = sectionId) {
     const token = localStorage.getItem('smartdms_access_token');
-    if (!token) return;
+    if (!token || !sid) { setOfficeFiles([]); return; }
     try {
-      const res = await fetch(`${API_BASE_URL}/api/drafts/references/office-files?q=${encodeURIComponent(q)}`, {
+      const params = new URLSearchParams({ q, section_id: sid });
+      const res = await fetch(`${API_BASE_URL}/api/drafts/references/office-files?${params.toString()}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) { const d = await res.json(); setOfficeFiles(d.items || []); }
-    } catch (err) { console.error(err); }
+      else {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.detail || `Could not load Office Files (HTTP ${res.status}).`);
+      }
+    } catch (err) {
+      setOfficeFiles([]);
+      toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
+    }
   }
 
 
@@ -313,14 +331,20 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           <h2 className="text-lg font-semibold mb-4">Create New Draft</h2>
           <form onSubmit={handleCreate} className="space-y-4">
             
-            {/* Step 1: Office File */}
+            {/* Step 1: Section, then Step 2: Office File scoped to that section */}
             <div className="border-b pb-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 1 — Select Office File *</h3>
-              <input type="text" placeholder="Search by file number or title..." onChange={e => searchOfficeFiles(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
-              <select required value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2">
-                <option value="">— Select Office File —</option>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 1 — Select Section *</h3>
+              <select required value={sectionId} onChange={e => setSectionId(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2">
+                <option value="">— Select Section —</option>
+                {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <label className="block text-sm font-medium text-gray-700 mt-3 mb-1">Step 2 — Select Office File *</label>
+              <input type="text" disabled={!sectionId} placeholder={sectionId ? "Search this section's files by number or title..." : "Select a section first"} onChange={e => searchOfficeFiles(e.target.value, sectionId)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2 disabled:bg-gray-100" />
+              <select required disabled={!sectionId} value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
+                <option value="">{sectionId ? "— Select Office File —" : "— Select Section First —"}</option>
                 {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
               </select>
+              {sectionId && officeFiles.length === 0 && <p className="text-xs text-gray-500 mt-1">No matching files loaded yet. Search by file number or title.</p>}
             </div>
 
             {/* Row 1: Title, Subject, Format */}
@@ -407,21 +431,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </div>
             </div>
 
-            {/* Row 3: Section / Category / Subcategory */}
+            {/* Category and Subcategory are dependent on the Step 1 Section */}
             <div className="border-t pt-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Classification</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
-                  <select
-                    value={sectionId}
-                    onChange={(e) => setSectionId(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2"
-                  >
-                    <option value="">— Select Section —</option>
-                    {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
                   <select
