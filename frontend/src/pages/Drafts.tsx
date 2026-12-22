@@ -233,7 +233,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     formData.append("draft_nature", draftNature);
     formData.append("origin_type", originType);
     formData.append("content", draftContent);
-    if ((originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
+    if (sourceReceiptId) formData.append("source_receipt_id", sourceReceiptId);
     if (originType === "TASK_CORRESPONDENCE" && linkedWorkTaskId) formData.append("linked_work_task_id", linkedWorkTaskId);
     selectedContactIds.forEach(id => formData.append("pertains_to_contact_ids", id));
     if (referenceNumber) formData.append("reference_number", referenceNumber);
@@ -437,7 +437,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </select>
               <label className="block text-sm font-medium text-gray-700 mt-3 mb-1">Step 2 — Select Office File *</label>
               <input type="text" disabled={!sectionId} placeholder={sectionId ? "Search this section's files by number or title..." : "Select a section first"} onChange={e => searchOfficeFiles(e.target.value, sectionId)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2 disabled:bg-gray-100" />
-              <select required disabled={!sectionId} value={officeFileId} onChange={e => { const nextFileId = e.target.value; setOfficeFileId(nextFileId); setSourceReceiptId(""); setDakReceipts([]); setLinkedWorkTaskId(""); void loadTasksForFile(nextFileId); if ((originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && nextFileId) void searchDakReceipts("", nextFileId); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
+              <select required disabled={!sectionId} value={officeFileId} onChange={e => { const nextFileId = e.target.value; setOfficeFileId(nextFileId); setSourceReceiptId(""); setDakReceipts([]); setLinkedWorkTaskId(""); void loadTasksForFile(nextFileId); if ((originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE" || originType === "OTHER_FILE_CORRESPONDENCE") && nextFileId) void searchDakReceipts("", nextFileId); }} className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100">
                 <option value="">{sectionId ? "— Select Office File —" : "— Select Section First —"}</option>
                 {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
               </select>
@@ -490,7 +490,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 3 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
-                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if ((next === "DAK_REPLY" || next === "TASK_CORRESPONDENCE") && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                  <select required value={originType} onChange={e => { const next = e.target.value; setOriginType(next); setSourceReceiptId(""); setLinkedWorkTaskId(""); if ((next === "DAK_REPLY" || next === "TASK_CORRESPONDENCE" || next === "OTHER_FILE_CORRESPONDENCE") && officeFileId) void searchDakReceipts("", officeFileId); }} className="w-full border border-gray-300 rounded px-3 py-2">
                     <option value="DAK_REPLY">Reply to Registered Correspondence</option>
                     <option value="TASK_CORRESPONDENCE">Task-Related Correspondence</option>
                     <option value="FILE_CORRESPONDENCE">New Correspondence on Office File</option>
@@ -505,7 +505,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 </div>
 
               </div>
-              {(originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE") && <div className="mt-3">
+              {(originType === "DAK_REPLY" || originType === "TASK_CORRESPONDENCE" || originType === "OTHER_FILE_CORRESPONDENCE") && <div className="mt-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   {originType === "DAK_REPLY" ? "Registered DAK *" : "Related Registered DAK (Optional)"}
                 </label>
