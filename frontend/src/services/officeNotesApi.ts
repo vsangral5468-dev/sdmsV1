@@ -6,6 +6,7 @@ export type Note = {
   note_type: string;
   note_title?: string | null;
   note_status: string;
+  created_by_name?: string | null;
   created_at?: string | null;
   sent_at?: string | null;
   confirmed_at?: string | null;
@@ -37,6 +38,8 @@ export type NoteVersion = {
   created_at?: string | null;
   change_summary?: string | null;
   is_finalized: boolean;
+  created_by_name?: string | null;
+  finalized_by_name?: string | null;
 };
 
 export type NoteList = { items: Note[]; count: number };
