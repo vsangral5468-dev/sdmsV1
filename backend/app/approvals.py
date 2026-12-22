@@ -160,7 +160,7 @@ def _ensure_dispatch_register(db: Session, draft_id: str) -> None:
                 :assigned, :file_name, :reference, :previous_reference, :at, :at)
         ON CONFLICT (draft_id) DO NOTHING
     """), {
-        "did": draft_id, "number": number, "date": now.date(),
+        "did": draft_id, "number": number, "date": None,
         "received_mode": info["received_mode"], "received_date": info["diary_received_date"],
         "subject": info["subject"], "assigned": info["assigned_to_user_id"],
         "file_name": file_name or None,
