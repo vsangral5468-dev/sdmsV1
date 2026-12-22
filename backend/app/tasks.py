@@ -96,7 +96,6 @@ def _notify_admins(db: Session, task_id: UUID, kind: str, title: str, body: str,
             FROM public.users u
             WHERE u.is_active = TRUE
               AND lower(u.role) IN ('admin', 'system_admin', 'super_admin')
-              AND u.id <> (SELECT assigned_to_user_id FROM public.work_tasks WHERE id = :task_id)
             ON CONFLICT (dedupe_key) DO NOTHING
         """),
         {"task_id": task_id, "kind": kind, "title": title, "body": body, "dedupe_key": dedupe_key},
