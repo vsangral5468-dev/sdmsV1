@@ -206,6 +206,7 @@ def list_notes_for_file(
             text("""
         SELECT n.id, n.note_number, n.note_type, n.note_title, n.note_status,
                n.created_at, n.sent_at, n.confirmed_at, n.current_version_id,
+               creator.display_name AS created_by_name,
                nv.content_plain_text, nv.content_html, nv.version_number, nv.is_finalized,
                nv.change_summary,
                COALESCE((
@@ -225,6 +226,7 @@ def list_notes_for_file(
                    WHERE na.note_id::text=n.id::text
                ), '[]'::json) AS attachments
         FROM public.office_notes n
+        LEFT JOIN public.users creator ON creator.id::text=n.created_by_user_id::text
         LEFT JOIN public.note_versions nv ON nv.id = n.current_version_id
         WHERE n.office_file_id = :fid
         ORDER BY n.note_number ASC
@@ -348,12 +350,15 @@ def list_note_versions(
     _require_permission(db, user, "notes.read")
     _note_or_404(db, note_id)
     rows = db.execute(text("""
-        SELECT id::text AS id, version_number, content_plain_text, content_html,
-               content_hash_sha256, version_kind, created_by_user_id, created_at,
-               change_summary, is_finalized, finalized_at, finalized_by_user_id
-        FROM public.note_versions
-        WHERE note_id::text=:nid
-        ORDER BY version_number DESC
+        SELECT nv.id::text AS id, nv.version_number, nv.content_plain_text, nv.content_html,
+               nv.content_hash_sha256, nv.version_kind, nv.created_by_user_id, nv.created_at,
+               nv.change_summary, nv.is_finalized, nv.finalized_at, nv.finalized_by_user_id,
+               creator.display_name AS created_by_name, finalizer.display_name AS finalized_by_name
+        FROM public.note_versions nv
+        LEFT JOIN public.users creator ON creator.id::text=nv.created_by_user_id::text
+        LEFT JOIN public.users finalizer ON finalizer.id::text=nv.finalized_by_user_id::text
+        WHERE nv.note_id::text=:nid
+        ORDER BY nv.version_number DESC
     """), {"nid": note_id}).mappings().all()
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
