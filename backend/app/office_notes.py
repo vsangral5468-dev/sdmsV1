@@ -147,6 +147,47 @@ def note_masters(
     return {"items": [dict(r) for r in rows], "count": len(rows)}
 
 
+@router.get("/references/sections")
+def list_note_sections(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    limit: int = Query(300, ge=1, le=500),
+):
+    _guard_database(db)
+    _require_permission(db, user, "notes.read")
+    rows = db.execute(text("""
+        SELECT id::text AS id, unit_name AS name
+        FROM public.organization_units
+        WHERE unit_type='SECTION' AND is_active=true
+        ORDER BY unit_name LIMIT :limit
+    """), {"limit": limit}).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
+@router.get("/references/office-files")
+def list_note_office_files(
+    section_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    q: str = "",
+    limit: int = Query(100, ge=1, le=300),
+):
+    _guard_database(db)
+    _require_permission(db, user, "notes.read")
+    pattern = f"%{q.strip()}%"
+    rows = db.execute(text("""
+        SELECT f.id::text AS id, f.file_number, f.file_title, f.file_status,
+               ou.unit_name AS section_name
+        FROM public.office_files f
+        LEFT JOIN public.organization_units ou ON ou.id::text=f.section_id::text
+        WHERE f.section_id::text=:sid
+          AND (:q='' OR f.file_number ILIKE :pattern OR f.file_title ILIKE :pattern)
+        ORDER BY f.opened_on DESC NULLS LAST, f.file_number
+        LIMIT :limit
+    """), {"sid": section_id, "q": q.strip(), "pattern": pattern, "limit": limit}).mappings().all()
+    return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+
 @router.get("/file/{file_id}")
 def list_notes_for_file(
     file_id: str,
