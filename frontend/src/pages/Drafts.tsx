@@ -39,7 +39,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [priorityId, setPriorityId] = useState("");
   const [content, setContent] = useState("");
   const [approvalRequired, setApprovalRequired] = useState(true);
-  const [search, setSearch] = useState("");
+  const [contactSearch, setContactSearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   const request = useCallback(async (path: string) => {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers });
@@ -50,11 +52,11 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const loadDrafts = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await request(`/api/drafts?q=${encodeURIComponent(search)}`);
+      const data = await request(`/api/drafts?q=${encodeURIComponent(draftSearch)}&status_filter=${encodeURIComponent(statusFilter)}`);
       setDrafts(data.items ?? []);
     } catch (error) { toast(error instanceof Error ? error.message : "Unable to load drafts.", "error"); }
     finally { setLoading(false); }
-  }, [request, search, toast]);
+  }, [request, draftSearch, statusFilter, toast]);
 
   useEffect(() => {
     void Promise.all([
@@ -183,9 +185,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           <div className="form-section">
             <h3>Pertains To (Internal / External Contacts)</h3>
             <p>Search and select multiple contacts. No keyboard shortcut is required.</p>
-            <input className="input" placeholder="Search contacts…" value={search} onChange={e => setSearch(e.target.value)} />
+            <input className="input" placeholder="Search contacts…" value={contactSearch} onChange={e => setContactSearch(e.target.value)} />
             <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 10 }}>
-              {contacts.filter(c => `${c.name} ${c.designation ?? ""} ${c.organization ?? ""}`.toLowerCase().includes(search.toLowerCase())).map(c =>
+              {contacts.filter(c => `${c.name} ${c.designation ?? ""} ${c.organization ?? ""}`.toLowerCase().includes(contactSearch.toLowerCase())).map(c =>
                 <label key={c.id} style={{ display: "flex", gap: 10, padding: 6, alignItems: "center" }}>
                   <input type="checkbox" checked={pertains.includes(c.id)} onChange={e => setPertains(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))} />
                   <span>{c.name} {c.designation ? `— ${c.designation}` : ""} <small>({c.identity_scope ?? "EXTERNAL"}{c.organization ? ` · ${c.organization}` : ""})</small></span>
@@ -218,14 +220,14 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
       <section className="panel" style={{ marginTop: 22 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 18 }}>
-          <h2>All Drafts ({drafts.length})</h2><button className="button secondary" onClick={() => void loadDrafts()}>Refresh</button>
+          <h2>All Drafts ({drafts.length})</h2><div style={{display:"flex",gap:8}}><input className="input" placeholder="Search drafts…" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} /><select className="input" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select><button className="button secondary" onClick={() => void loadDrafts()}>Refresh</button></div>
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="data-table" style={{ width: "100%" }}>
             <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
             <tbody>{drafts.map(d => <tr key={d.id}>
               <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong><br />{d.subject}</td>
-              <td>{d.office_file_number ?? "Office File"}{d.source_diary_number ? ` · ${d.source_diary_number}` : ""}{d.work_task_id ? ` · Task ${d.work_task_id}` : ""}</td>
+              <td>{d.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(d.office_file_id)}`}>{d.office_file_number ?? "Open Office File"}</a> : "—"}{d.source_receipt_id ? <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(d.source_receipt_id)}`}>{d.source_diary_number ?? "Open DAK"}</a></> : ""}{d.work_task_id ? <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(d.work_task_id)}`}>Open Work Task</a></> : ""}</td>
               <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td>
             </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
           </table>
