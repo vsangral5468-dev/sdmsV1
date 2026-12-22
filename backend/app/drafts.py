@@ -242,10 +242,13 @@ def list_dak_receipts_for_reference(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[Any, Depends(get_current_user)],
     q: str = "",
+    office_file_id: str | None = None,
     limit: int = Query(50, ge=1, le=200),
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.read")
+    if not office_file_id:
+        raise HTTPException(422, "Select an Office File before searching registered DAK.")
     pattern = f"%{q}%"
     rows = (
         db.execute(
@@ -253,10 +256,11 @@ def list_dak_receipts_for_reference(
         SELECT id::text AS id, diary_number, subject, sender_name_snapshot,
                diary_received_date
         FROM public.document_receipts
-        WHERE diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p
+        WHERE office_file_id::text = :fid
+          AND (diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p)
         ORDER BY created_at DESC LIMIT :limit
     """),
-            {"p": pattern, "limit": limit},
+            {"p": pattern, "fid": office_file_id, "limit": limit},
         )
         .mappings()
         .all()
@@ -280,6 +284,7 @@ def list_work_tasks_for_draft(
         SELECT wt.id::text AS id, wt.task_number, wt.title, wt.status
         FROM public.work_tasks wt
         WHERE wt.office_file_id::text=:fid
+          AND wt.status IN ('APPROVED', 'CLOSED')
           AND (:q='' OR wt.task_number ILIKE :pattern OR wt.title ILIKE :pattern)
         ORDER BY wt.created_at DESC LIMIT :limit
     """), {"fid": office_file_id, "q": q, "pattern": f"%{q}%", "limit": limit}).mappings().all()
@@ -538,9 +543,16 @@ def create_draft(
     if not content.strip():
         raise HTTPException(422, "Draft content is required.")
 
-    file_exists = db.execute(text("SELECT 1 FROM public.office_files WHERE id::text=:id"), {"id": office_file_id}).scalar()
-    if not file_exists:
+    file_row = db.execute(
+        text("SELECT section_id FROM public.office_files WHERE id::text=:id"),
+        {"id": office_file_id},
+    ).mappings().first()
+    if not file_row:
         raise HTTPException(422, "Selected Office File was not found.")
+    if not section_id:
+        raise HTTPException(422, "Select a Section before creating a draft.")
+    if str(file_row["section_id"] or "") != str(section_id):
+        raise HTTPException(422, "Selected Office File does not belong to the selected Section.")
     if origin_type == "DAK_REPLY":
         reference_type = "DAK_RECEIPT"
     else:
