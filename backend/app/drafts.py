@@ -17,6 +17,8 @@ import json
 from typing import Annotated, Any
 from uuid import uuid4
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from fastapi import (
     APIRouter,
     Depends,
