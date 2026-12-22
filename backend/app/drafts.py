@@ -93,6 +93,8 @@ def _draft_view(row) -> dict:
         "subject": row.get("subject"),
         "reference_number": row.get("reference_number"),
         "reference_type": row.get("reference_type"),
+        "draft_origin_type": row.get("draft_origin_type"),
+        "work_task_id": str(row["work_task_id"]) if row.get("work_task_id") else None,
         "draft_status": row["draft_status"],
         "draft_format": row.get("draft_format"),
         "enable_multi_sign": row.get("enable_multi_sign", False),
@@ -446,6 +448,7 @@ def create_draft(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[Any, Depends(get_current_user)],
     draft_title: str = Form(..., max_length=500),
+    draft_nature: str = Form(..., max_length=80),
     subject: str | None = Form(None, max_length=500),
     draft_format: str = Form("LETTER"),
     section_id: str | None = Form(None),
@@ -476,7 +479,7 @@ def create_draft(
 
     if not section_id or not office_file_id:
         raise HTTPException(422, "Select Section and Office File first.")
-    if not draft_nature.strip() if "draft_nature" in locals() else False:
+    if not draft_nature.strip():
         raise HTTPException(422, "Draft Nature is required.")
     if not content.strip():
         raise HTTPException(422, "Draft Content is required.")
@@ -511,7 +514,7 @@ def create_draft(
         db.execute(
             text("""
             INSERT INTO public.drafts (
-                id, draft_number, draft_title, subject, draft_format,
+                id, draft_number, draft_title, draft_nature, subject, draft_format,
                 section_id, category_id, subcategory_id, priority_id,
                 communication_type_id, language_id, recipient_type_id,
                 reference_type, source_receipt_id, office_file_id, reference_number,
@@ -519,7 +522,7 @@ def create_draft(
                 created_by_user_id, created_at, updated_at,
                 draft_status
             ) VALUES (
-                :id, :draft_number, :draft_title, :subject, :draft_format,
+                :id, :draft_number, :draft_title, :draft_nature, :subject, :draft_format,
                 :section_id, :category_id, :subcategory_id, :priority_id,
                 :communication_type_id, :language_id, :recipient_type_id,
                 :reference_type, :source_receipt_id, :office_file_id, :reference_number,
@@ -532,6 +535,7 @@ def create_draft(
                 "id": draft_id,
                 "draft_number": draft_number,
                 "draft_title": draft_title,
+                "draft_nature": draft_nature,
                 "subject": subject,
                 "draft_format": draft_format,
                 "section_id": section_id,
