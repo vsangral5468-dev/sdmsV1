@@ -602,8 +602,21 @@ def create_draft(
             {"vid": version_id, "id": draft_id},
         )
 
+        if approval_required:
+            db.execute(text("""
+                INSERT INTO public.draft_approvals
+                (draft_id, draft_version_id, approver_user_id, approver_post_id,
+                 approval_sequence, approval_status, assigned_at)
+                VALUES (:draft_id, :version_id, NULL, NULL, 1, 'PENDING', :now)
+            """), {"draft_id": draft_id, "version_id": version_id, "now": now})
+            db.execute(text("""
+                UPDATE public.drafts SET draft_status='PENDING_APPROVAL'
+                WHERE id=:draft_id
+            """), {"draft_id": draft_id})
+
         db.commit()
-        return {"id": draft_id, "draft_number": draft_number, "status": "DRAFT"}
+        return {"id": draft_id, "draft_number": draft_number,
+                "status": "PENDING_APPROVAL" if approval_required else "DRAFT"}
     except HTTPException:
         db.rollback()
         raise
