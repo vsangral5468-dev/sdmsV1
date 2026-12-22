@@ -182,12 +182,6 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     }
   }, [sectionId, toast]);
 
-  useEffect(() => {
-    if (!sectionId) return;
-    void loadCategories(sectionId);
-    void searchOfficeFiles("", sectionId);
-  }, [sectionId, searchOfficeFiles]);
-
 
   async function searchContacts(q: string) {
     const token = localStorage.getItem('smartdms_access_token');
@@ -325,7 +319,22 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             {/* Step 1: Section, then Step 2: Office File scoped to that section */}
             <div className="border-b pb-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 1 — Select Section *</h3>
-              <select required value={sectionId} onChange={e => { setSectionId(e.target.value); setOfficeFileId(""); setOfficeFiles([]); setLinkedWorkTaskId(""); setWorkTasks([]); setCategoryId(""); setSubcategoryId(""); }} className="w-full border border-gray-300 rounded px-3 py-2">
+              <select required value={sectionId} onChange={e => {
+                  const nextSectionId = e.target.value;
+                  setSectionId(nextSectionId);
+                  setOfficeFileId("");
+                  setOfficeFiles([]);
+                  setLinkedWorkTaskId("");
+                  setWorkTasks([]);
+                  setCategoryId("");
+                  setSubcategoryId("");
+                  setCategories([]);
+                  setSubcategories([]);
+                  if (nextSectionId) {
+                    void loadCategories(nextSectionId);
+                    void searchOfficeFiles("", nextSectionId);
+                  }
+                }} className="w-full border border-gray-300 rounded px-3 py-2">
                 <option value="">— Select Section —</option>
                 {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
