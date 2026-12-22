@@ -248,8 +248,8 @@ export function Dispatch({ toast }: Props) {
           <div className="dak-field"><label>Communication Date</label><input type="date" value={editForm.communication_date ?? ""} onChange={e => setEditForm(v => ({...v, communication_date:e.target.value}))} /></div>
           <div className="dak-field"><label>Received Mode</label><input value={editForm.received_mode ?? ""} onChange={e => setEditForm(v => ({...v, received_mode:e.target.value}))} /></div>
           <div className="dak-field"><label>Received Date</label><input type="date" value={editForm.received_date ?? ""} onChange={e => setEditForm(v => ({...v, received_date:e.target.value}))} /></div>
-          <div className="dak-field"><label>Assigned To (User ID)</label><input value={editForm.assigned_to_user_id ?? ""} onChange={e => setEditForm(v => ({...v, assigned_to_user_id:e.target.value}))} /></div>
-          <div className="dak-field"><label>Disposed By (User ID)</label><input value={editForm.disposed_by_user_id ?? ""} onChange={e => setEditForm(v => ({...v, disposed_by_user_id:e.target.value}))} /></div>
+          <div className="dak-field"><label>Assigned To</label><select value={editForm.assigned_to_user_id ?? ""} onChange={e => setEditForm(v => ({...v, assigned_to_user_id:e.target.value || null}))}><option value="">— Not assigned —</option>{lookups.users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></div>
+          <div className="dak-field"><label>Disposed By</label><select value={editForm.disposed_by_user_id ?? ""} onChange={e => setEditForm(v => ({...v, disposed_by_user_id:e.target.value || null}))}><option value="">— Select user —</option>{lookups.users.map(u => <option key={u.id} value={u.id}>{u.display_name}</option>)}</select></div>
           <div className="dak-field"><label>Disposed Date</label><input type="date" value={editForm.disposed_date ?? ""} onChange={e => setEditForm(v => ({...v, disposed_date:e.target.value}))} /></div>
           <div className="dak-field"><label>Previous Reference No.</label><input value={editForm.previous_reference_no ?? ""} onChange={e => setEditForm(v => ({...v, previous_reference_no:e.target.value}))} /></div>
           <div className="dak-field dak-field-full"><label>Remarks</label><textarea rows={3} value={editForm.remarks ?? ""} onChange={e => setEditForm(v => ({...v, remarks:e.target.value}))} placeholder="Add or update remarks for this correspondence" /></div>
@@ -268,8 +268,8 @@ export function Dispatch({ toast }: Props) {
             <td>{r.received_mode || ""}</td>
             <td>{r.received_date ? displayDate(r.received_date) : (r.diary_received_date ? displayDate(r.diary_received_date) : "")}</td>
             <td>{r.subject || r.draft_title || ""}</td>
-            <td>{r.assigned_to_user_id || ""}</td>
-            <td>{r.disposed_by_user_id || ""}</td>
+            <td>{r.assigned_to_name || ""}</td>
+            <td>{r.disposed_by_name || ""}</td>
             <td>{r.file_number ? `${r.file_number} — ${r.file_title || ""}` : ""}</td>
             <td>{r.disposed_date ? displayDate(r.disposed_date) : ""}</td>
             <td>{r.remarks || ""}</td>
