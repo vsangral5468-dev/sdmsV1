@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionLocal
+from app.database_guard import require_configured_database
 from app.security import hash_password
 
 
@@ -27,13 +28,8 @@ def main() -> None:
     user_id = uuid4()
     db = SessionLocal()
     try:
-        # Refuse to run against any database other than the rebuild target.
-        database_name = db.execute(text("SELECT current_database()")).scalar_one()
-        if database_name != "smartdms_rebuild":
-            raise SystemExit(
-                f"Safety guard: connected to {database_name!r}; expected "
-                "'smartdms_rebuild'. No account was created."
-            )
+        # Bootstrap is allowed only in the database selected by the active environment.
+        require_configured_database(db, "first-admin bootstrap")
 
         # Transaction-level lock prevents two simultaneous bootstrap attempts.
         db.execute(text("SELECT pg_advisory_xact_lock(721904221, 1)"))

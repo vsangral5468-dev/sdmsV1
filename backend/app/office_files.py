@@ -27,9 +27,9 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/office-files", tags=["Office Files"])
-EXPECTED_DATABASE = "smartdms_rebuild"
 BASE_NUMBER_PATTERN = re.compile(r"^[A-Za-z0-9_.\-/]+$")
 FILE_TYPES = {"SFS", "Non-SFS"}
 
@@ -77,12 +77,8 @@ class OfficeFileCreate(BaseModel):
 
 
 def _guard_database(db: Session) -> None:
-    name = db.execute(text("SELECT current_database()")).scalar_one()
-    if name != EXPECTED_DATABASE:
-        raise HTTPException(
-            503,
-            f"Safety guard: expected {EXPECTED_DATABASE}; configured database is {name}. No file operation performed.",
-        )
+    require_configured_database(db, "office_files operation")
+
 
 
 def _is_admin_user(db: Session, user: Any) -> bool:

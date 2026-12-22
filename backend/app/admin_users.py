@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_guard import require_configured_database
 from app.permissions import require_permissions
 from app.security import hash_password
 
@@ -37,14 +38,7 @@ class UserCreate(BaseModel):
 
 
 def _check_database(db: Session) -> None:
-    name = db.execute(text("SELECT current_database()")).scalar_one()
-
-    if name != "smartdms_rebuild":
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=("User administration is enabled only for smartdms_rebuild"),
-        )
-
+    require_configured_database(db, "user administration")
 
 @router.get("")
 def list_users(

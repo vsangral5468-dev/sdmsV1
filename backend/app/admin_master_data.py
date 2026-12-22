@@ -1,4 +1,4 @@
-"""Admin master-data maintenance. Rebuild database only.
+"""Admin master-data maintenance for the explicitly selected application database.
 
 Single source of truth for every dropdown used by Office Files, Dak Register,
 Drafts, Dispatch and Contacts.
@@ -24,11 +24,11 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_db
 from app.current_user import get_current_user
+from app.database_guard import require_configured_database
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin/master-data", tags=["Admin Master Data"])
 
-REBUILD_DATABASE = "smartdms_rebuild"
 RBAC_TABLES = {"app_roles", "app_permissions"}
 
 BOOLEAN_FIELDS = {"is_active", "is_allowed", "requires_conversion", "is_system_role"}
@@ -196,9 +196,8 @@ def require_admin(db: Session, user: Any) -> None:
 
 
 def _require_rebuild(db: Session) -> None:
-    current = db.execute(text("SELECT current_database()")).scalar()
-    if current != REBUILD_DATABASE:
-        raise HTTPException(503, f"Master data is disabled outside {REBUILD_DATABASE}.")
+    require_configured_database(db, "master-data operation")
+
 
 
 def _audit(
