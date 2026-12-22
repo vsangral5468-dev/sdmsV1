@@ -162,7 +162,7 @@ def _ensure_dispatch_register(db: Session, draft_id: str) -> None:
     """), {
         "did": draft_id, "number": number, "date": now.date(),
         "received_mode": info["received_mode"], "received_date": info["diary_received_date"],
-        "subject": info["subject"], "assigned": info["created_for_user_id"],
+        "subject": info["subject"], "assigned": info["assigned_to_user_id"],
         "file_name": file_name or None,
         "reference": info["letter_reference_number"] or info["reference_number"],
         "previous_reference": info["previous_reference"], "at": now,
