@@ -553,6 +553,20 @@ def create_draft(
         raise HTTPException(422, "Select a Section before creating a draft.")
     if str(file_row["section_id"] or "") != str(section_id):
         raise HTTPException(422, "Selected Office File does not belong to the selected Section.")
+    if category_id:
+        category_matches = db.execute(text("""
+            SELECT 1 FROM public.subject_categories
+            WHERE id::text=:cid AND section_id::text=:sid AND is_active=true
+        """), {"cid": category_id, "sid": section_id}).scalar()
+        if not category_matches:
+            raise HTTPException(422, "Selected Category does not belong to the selected Section.")
+    if subcategory_id:
+        subcategory_matches = db.execute(text("""
+            SELECT 1 FROM public.subject_subcategories
+            WHERE id::text=:scid AND category_id::text=:cid AND is_active=true
+        """), {"scid": subcategory_id, "cid": category_id or ""}).scalar()
+        if not subcategory_matches:
+            raise HTTPException(422, "Selected Subcategory does not belong to the selected Category.")
     if origin_type == "DAK_REPLY":
         reference_type = "DAK_RECEIPT"
     else:
