@@ -63,6 +63,7 @@ class StatusChange(BaseModel):
         "reject",
     ]
     reason: str | None = Field(default=None, max_length=4000)
+    completion_remarks: str | None = Field(default=None, max_length=10000)
 
 
 class AdminPrivateNoteCreate(BaseModel):
@@ -982,6 +983,10 @@ def change_task_status(
         raise HTTPException(
             status_code=422, detail="A reason is required when returning or rejecting work"
         )
+    if action == "submit" and not (payload.completion_remarks and payload.completion_remarks.strip()):
+        raise HTTPException(
+            status_code=422, detail="Completion remarks are required when submitting work"
+        )
 
     now = datetime.now(UTC)
     submitted_at = now if action in ("submit",) else task["submitted_at"]
@@ -1026,6 +1031,19 @@ def change_task_status(
             raise HTTPException(
                 status_code=409, detail="Task changed concurrently; reload and retry"
             )
+        if action == "submit":
+            db.execute(
+                text("""
+                    INSERT INTO public.work_task_notes
+                        (task_id, author_user_id, note_text, note_type, created_at)
+                    VALUES (:task_id, :actor_id, :note_text, 'REVIEW', now())
+                """),
+                {
+                    "task_id": task_id,
+                    "actor_id": user.id,
+                    "note_text": payload.completion_remarks.strip(),
+                },
+            )
         db.execute(
             text("""
             INSERT INTO public.work_task_events
@@ -1042,7 +1060,10 @@ def change_task_status(
                 }.get(action, action.upper()),
                 "from_status": current,
                 "to_status": next_status,
-                "details": __import__("json").dumps({"reason": payload.reason}),
+                "details": __import__("json").dumps({
+                    "reason": payload.reason,
+                    "completion_remarks": payload.completion_remarks.strip() if payload.completion_remarks else None,
+                }),
             },
         )
         if action == "submit":
