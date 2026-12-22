@@ -511,7 +511,7 @@ def create_draft(
     language_id: str | None = Form(None),
     recipient_type_id: str | None = Form(None),
     reference_type: str = Form("OFFICE_FILE"),
-    draft_nature: str = Form(..., max_length=20),
+    draft_nature: str = Form(..., max_length=50),
     origin_type: str = Form(..., max_length=40),
     linked_work_task_id: str | None = Form(None),
     content: str = Form(...),
