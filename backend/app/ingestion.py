@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ingestion", tags=["Document Ingestion"])
 
 MAX_SIZE = 200 * 1024 * 1024
-ALLOWED_CONTEXT_TYPES = {"DAK", "TASK", "TASK_NOTE", "DIRECT_UPLOAD"}
+ALLOWED_CONTEXT_TYPES = {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE", "DIRECT_UPLOAD"}
 
 
 def _user_role(db: Session, user) -> str:
@@ -279,12 +279,13 @@ async def upload_and_index(
     if not index_in_search and context_type != "TASK":
         raise HTTPException(status_code=422, detail="Search indexing can only be disabled for task attachments.")
     if context_type not in ALLOWED_CONTEXT_TYPES:
-        raise HTTPException(status_code=422, detail="Invalid context_type. Use DAK, TASK, TASK_NOTE, or DIRECT_UPLOAD.")
-    if context_type in {"DAK", "TASK", "TASK_NOTE"} and not normalized_context_id:
+        raise HTTPException(status_code=422, detail="Invalid context_type. Use DAK, TASK, TASK_NOTE, OFFICE_NOTE, or DIRECT_UPLOAD.")
+    if context_type in {"DAK", "TASK", "TASK_NOTE", "OFFICE_NOTE"} and not normalized_context_id:
         raise HTTPException(status_code=422, detail=f"context_id is required for {context_type} uploads.")
 
     task_id_for_attachment = None
     note_id_for_attachment = None
+    note_version_id_for_attachment = None
     receipt_id_for_attachment = None
     office_file_id = None
     pertains_to_type = None
@@ -366,6 +367,40 @@ async def upload_and_index(
         section_id = str(task["section_id"]) if task.get("section_id") else None
         category_id = str(task["category_id"]) if task.get("category_id") else None
         subcategory_id = str(task["subcategory_id"]) if task.get("subcategory_id") else None
+
+    elif context_type == "OFFICE_NOTE":
+        try:
+            normalized_context_id = str(UUID(normalized_context_id))
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=422, detail="OFFICE_NOTE context_id must be a valid note UUID.") from None
+        note = db.execute(text("""
+            SELECT id::text AS id, office_file_id, current_version_id,
+                   note_status, created_by_user_id
+            FROM public.office_notes
+            WHERE id::text=:nid
+        """), {"nid": normalized_context_id}).mappings().first()
+        if not note:
+            raise HTTPException(status_code=404, detail="Office Note not found.")
+        if str(note["note_status"]).upper() != "WORKING":
+            raise HTTPException(status_code=409, detail="Attachments can only be added to a working Yellow Note.")
+        if not _is_admin_user(db, user):
+            can_create_notes = db.execute(text("""
+                SELECT 1
+                FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+                JOIN public.role_permissions rp ON rp.role_id=r.id
+                JOIN public.app_permissions p ON p.id=rp.permission_id AND p.is_active=true
+                WHERE ur.user_id::text=:uid AND p.permission_code='notes.create'
+                LIMIT 1
+            """), {"uid": str(user.id)}).scalar()
+            if not can_create_notes:
+                raise HTTPException(status_code=403, detail="Missing permission: notes.create.")
+        note_id_for_attachment = normalized_context_id
+        note_version_id_for_attachment = str(note["current_version_id"]) if note["current_version_id"] else None
+        office_file_id = str(note["office_file_id"])
+        section_id = db.execute(text("""
+            SELECT section_id::text FROM public.office_files WHERE id::text=:fid
+        """), {"fid": office_file_id}).scalar()
 
     elif context_type == "TASK_NOTE":
         try:
@@ -540,6 +575,27 @@ async def upload_and_index(
                     "sha256": sha256_hex, "user_id": user_id,
                 },
             )
+        if context_type == "OFFICE_NOTE":
+            next_order = db.execute(text("""
+                SELECT COALESCE(MAX(display_order), 0) + 1
+                FROM public.note_attachments WHERE note_id::text=:nid
+            """), {"nid": note_id_for_attachment}).scalar()
+            db.execute(text("""
+                INSERT INTO public.note_attachments
+                    (note_id, note_version_id, document_asset_id, attachment_role,
+                     display_order, description, uploaded_by_user_id, uploaded_at, is_required)
+                VALUES
+                    (:nid, :vid, :asset_id, 'SUPPORTING', :display_order,
+                     :description, :uid, now(), false)
+            """), {
+                "nid": note_id_for_attachment,
+                "vid": note_version_id_for_attachment,
+                "asset_id": asset_id,
+                "display_order": int(next_order or 1),
+                "description": original_name[:500],
+                "uid": user_id,
+            })
+
         if context_type in {"TASK", "TASK_NOTE"}:
             db.execute(
                 text("""
@@ -750,6 +806,23 @@ def download_file(
         ).first()
         if not receipt_access:
             raise HTTPException(status_code=403, detail="This DAK is not assigned to your account.")
+    elif context_type == "OFFICE_NOTE" and row["context_id"]:
+        can_read_notes = db.execute(text("""
+            SELECT 1
+            FROM public.user_roles ur
+            JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+            JOIN public.role_permissions rp ON rp.role_id=r.id
+            JOIN public.app_permissions p ON p.id=rp.permission_id AND p.is_active=true
+            WHERE ur.user_id::text=:uid AND p.permission_code='notes.read'
+            LIMIT 1
+        """), {"uid": str(user.id)}).scalar()
+        if not can_read_notes:
+            raise HTTPException(status_code=403, detail="Missing permission: notes.read.")
+        note_exists = db.execute(text("""
+            SELECT 1 FROM public.office_notes WHERE id::text=:nid
+        """), {"nid": str(row["context_id"])}).scalar()
+        if not note_exists:
+            raise HTTPException(status_code=404, detail="Office Note not found.")
     elif context_type == "TASK" and row["context_id"]:
         _task_context(db, str(row["context_id"]), user)
     elif context_type == "TASK_NOTE" and row["context_id"]:
