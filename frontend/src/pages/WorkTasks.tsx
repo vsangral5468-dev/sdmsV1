@@ -509,7 +509,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       case 'ASSIGNED': return [{ action: 'acknowledge', label: 'Acknowledge' }];
       case 'ACKNOWLEDGED': return [{ action: 'start', label: 'Start work' }];
       case 'IN_PROGRESS': return [{ action: 'block', label: 'Mark blocked' }, { action: 'submit', label: 'Submit for review', tone: 'primary' }];
-      case 'SUBMITTED': return isAdmin && task.assigned_to_user_id !== currentUserId ? [
+      case 'SUBMITTED': return isAdmin ? [
         { action: 'return', label: 'Return for changes', tone: 'secondary' },
         { action: 'reject', label: 'Reject task', tone: 'secondary' },
         { action: 'park', label: 'Park for later' },
