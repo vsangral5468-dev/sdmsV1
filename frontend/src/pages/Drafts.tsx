@@ -290,6 +290,16 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           <h2 className="text-lg font-semibold mb-4">Create New Draft</h2>
           <form onSubmit={handleCreate} className="space-y-4">
             
+            {/* Step 1: Office File */}
+            <div className="border-b pb-4">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 1 — Select Office File *</h3>
+              <input type="text" placeholder="Search by file number or title..." onChange={e => searchOfficeFiles(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
+              <select required value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2">
+                <option value="">— Select Office File —</option>
+                {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
+              </select>
+            </div>
+
             {/* Row 1: Title, Subject, Format */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
@@ -331,7 +341,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
             {/* Step 2: Draft Origin / Nature of Correspondence */}
             <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-700 mb-2">Draft Origin / Nature of Correspondence</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">Step 2 — Draft Origin / Nature of Correspondence</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 mb-1">Drafting Type *</label>
                   <select required value={originType} onChange={e => { setOriginType(e.target.value); setSourceReceiptId(""); setLinkedWorkTaskId(""); }} className="w-full border border-gray-300 rounded px-3 py-2">
@@ -347,13 +357,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                     {draftNatures.map(n => <option key={n.id} value={n.name}>{n.name}</option>)}
                   </select>
                 </div>
-                <div><label className="block text-sm font-medium text-gray-700 mb-1">Office File *</label>
-                  <input type="text" placeholder="Search file number or title..." onChange={e => searchOfficeFiles(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 mb-2" />
-                  <select required value={officeFileId} onChange={e => { setOfficeFileId(e.target.value); setLinkedWorkTaskId(""); void loadTasksForFile(e.target.value); }} className="w-full border border-gray-300 rounded px-3 py-2">
-                    <option value="">— Select Office File —</option>
-                    {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
-                  </select>
-                </div>
+
               </div>
               {originType === "DAK_REPLY" && <div className="mt-3">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Registered DAK *</label>
