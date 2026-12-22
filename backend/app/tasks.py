@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -69,6 +69,7 @@ class StatusChange(BaseModel):
 
 
 class TaskReassign(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     assigned_to_user_id: UUID
     reason: str = Field(min_length=1, max_length=4000)
 
