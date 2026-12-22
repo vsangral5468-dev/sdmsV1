@@ -196,13 +196,13 @@ export function Approvals({ toast }: Props) {
               <td colSpan={6}>
                 <div className="dak-form">
                   <div className="dak-field dak-field-full">
-                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} remarks (optional)</label>
-                    <textarea id="decisionRemarks" rows={2} value={remarks} onChange={e => setRemarks(e.target.value)}
+                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} remarks {deciding.decision === "APPROVED" ? "(optional)" : "(required)"}</label>
+                    <textarea id="decisionRemarks" rows={2} required={deciding.decision !== "APPROVED"} value={remarks} onChange={e => setRemarks(e.target.value)}
                       placeholder={deciding.decision === "RETURNED" ? "Explain the revisions required…" : deciding.decision === "REJECTED" ? "Provide the reason for rejection…" : "Optional approval note…"} />
                   </div>
                   <div className="dak-form-footer">
                     <button type="button" className="dak-btn" onClick={() => { setDeciding(null); setRemarks(""); }}>Cancel</button>
-                    <button type="button" className="dak-btn dak-btn-primary" disabled={busyDecision} onClick={() => void confirmDecision()}>
+                    <button type="button" className="dak-btn dak-btn-primary" disabled={busyDecision || (deciding.decision !== "APPROVED" && !remarks.trim())} onClick={() => void confirmDecision()}>
                       {busyDecision ? "Recording…" : `Confirm ${deciding.decision.toLowerCase()}`}
                     </button>
                   </div>
