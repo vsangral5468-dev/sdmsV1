@@ -16,6 +16,7 @@ on:
       - integration/work-tasks-isolated-validation
       - feature/golden-dak-ingestion-search
       - feature/work-tasks-workflow
+      - feature/drafts-notes-dispatch-workflow
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-quality.yml"
