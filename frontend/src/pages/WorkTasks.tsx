@@ -86,7 +86,7 @@ type TaskSubmission = {
   review_action?: string | null;
   review_reason?: string | null;
   reviewed_at?: string | null;
-  attachments?: Array<{ document_asset_id: string; original_filename?: string; mime_type?: string }>;
+  attachments?: Array<{ document_asset_id: string; original_filename?: string; mime_type?: string; open_path?: string }>;
 };
 type TaskDetail = WorkTask & {
   notes?: TaskNote[];
@@ -960,7 +960,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
                   <div><b>Submission #{submission.submission_number}</b><Badge>{submission.review_action || 'AWAITING REVIEW'}</Badge><small>{submission.submitted_by_username || 'Employee'} · {formatDate(submission.created_at)}</small></div>
                   <p>{submission.completion_remarks}</p>
                   {submission.review_reason && <p><b>Review reason:</b> {submission.review_reason}</p>}
-                  {(submission.attachments || []).map(file => <small key={file.document_asset_id}>📎 {file.original_filename || file.document_asset_id}</small>)}
+                  {(submission.attachments || []).map(file => <div key={file.document_asset_id}><small>📎 {file.original_filename || file.document_asset_id}</small> <button type="button" className="button tiny secondary" disabled={!file.open_path} onClick={() => openProtectedFile(file.open_path)}>Open evidence</button></div>)}
                 </article>)}</div>}
               </section>
               <section className="panel task-detail-section">
