@@ -270,7 +270,7 @@ export function Dispatch({ toast }: Props) {
             <td>{r.subject || r.draft_title || ""}</td>
             <td>{r.assigned_to_name || ""}</td>
             <td>{r.disposed_by_name || ""}</td>
-            <td>{r.file_number ? `${r.file_number} — ${r.file_title || ""}` : ""}</td>
+            <td>{r.file_number ? `${r.file_number} — ${r.file_title || ""}` : (r.file_name_snapshot || "")}</td>
             <td>{r.disposed_date ? displayDate(r.disposed_date) : ""}</td>
             <td>{r.remarks || ""}</td>
             <td>{r.delivery_reference || ""}</td>
