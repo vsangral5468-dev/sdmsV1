@@ -590,6 +590,15 @@ def create_dispatch(
             .one()
         )
         dispatch_id = str(row["id"])
+        db.execute(text("""
+            UPDATE public.draft_dispatch_register
+            SET dispatch_id=:dispatch_id, disposed_by_user_id=:uid,
+                disposed_date=:disposed_date, updated_at=:at
+            WHERE draft_id::text=:did AND is_deleted=false
+        """), {
+            "dispatch_id": dispatch_id, "uid": str(user.id),
+            "disposed_date": now.date(), "at": now, "did": payload.draft_id,
+        })
 
         for r in payload.recipients:
             db.execute(
