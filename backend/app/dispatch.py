@@ -61,6 +61,7 @@ class DispatchRegisterUpdate(BaseModel):
     assigned_to_user_id: str | None = None
     disposed_by_user_id: str | None = None
     disposed_date: str | None = None
+    reference_no: str | None = Field(default=None, max_length=250)
     previous_reference_no: str | None = Field(default=None, max_length=250)
     remarks: str | None = None
 
@@ -354,8 +355,8 @@ def update_correspondence_register(
             communication_date=COALESCE(CAST(:communication_date AS date), communication_date),
             received_mode=:received_mode, received_date=CAST(:received_date AS date),
             assigned_to_user_id=:assigned_to_user_id, disposed_by_user_id=:disposed_by_user_id,
-            disposed_date=CAST(:disposed_date AS date), previous_reference_no=:previous_reference_no,
-            remarks=:remarks, updated_at=:at
+            disposed_date=CAST(:disposed_date AS date), reference_no=:reference_no,
+            previous_reference_no=:previous_reference_no, remarks=:remarks, updated_at=:at
         WHERE id::text=:id
     """), {**values, "at": datetime.now(UTC), "id": register_id})
     _audit(db, register_id, "CORRESPONDENCE_REGISTER_UPDATED", str(user.id),
