@@ -80,7 +80,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     if (!id) return;
     try {
       const [dakData, taskData] = await Promise.all([
-        request(`/api/drafts/references/dak-receipts?q=`),
+        request(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(id)}&q=`),
         request(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(id)}`),
       ]);
       setDaks((dakData.items ?? []).filter((item: Item & { office_file_id?: string }) => item.office_file_id === id));
