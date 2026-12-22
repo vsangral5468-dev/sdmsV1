@@ -24,7 +24,6 @@ from app.database_guard import require_configured_database
 
 router = APIRouter(prefix="/api/marking", tags=["Dak Marking"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 
 class MarkAssignment(BaseModel):
