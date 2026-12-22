@@ -1,0 +1,64 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from app import database_safety
+
+
+class FakeResult:
+    def __init__(self, value):
+        self.value = value
+
+    def scalar_one(self):
+        return self.value
+
+
+class FakeSession:
+    def __init__(self, database_name):
+        self.database_name = database_name
+
+    def execute(self, statement):
+        assert "current_database()" in str(statement)
+        return FakeResult(self.database_name)
+
+
+def test_selected_clean_database_is_allowed(monkeypatch):
+    monkeypatch.setattr(
+        database_safety,
+        "settings",
+        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_test_clean"),
+    )
+
+    database_safety.require_configured_database(
+        FakeSession("smartdms_test_clean"), "receipt operation"
+    )
+
+
+def test_mismatched_database_is_blocked(monkeypatch):
+    monkeypatch.setattr(
+        database_safety,
+        "settings",
+        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_test_clean"),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        database_safety.require_configured_database(
+            FakeSession("smartdms_rebuild"), "receipt operation"
+        )
+
+    assert exc.value.status_code == 503
+    assert "smartdms_test_clean" in exc.value.detail
+    assert "smartdms_rebuild" in exc.value.detail
+
+
+def test_rebuild_database_remains_the_default_target(monkeypatch):
+    monkeypatch.setattr(
+        database_safety,
+        "settings",
+        SimpleNamespace(database_url="postgresql://user:pass@localhost/smartdms_rebuild"),
+    )
+
+    database_safety.require_configured_database(
+        FakeSession("smartdms_rebuild"), "draft operation"
+    )
