@@ -1,0 +1,68 @@
+"""Add file-first draft origin, Pertains To, and complete dispatch register metadata.
+
+Revision ID: d91b7a4c2e60
+Revises: c8d4a1f7b920
+"""
+from alembic import op
+import sqlalchemy as sa
+
+revision = "d91b7a4c2e60"
+down_revision = "c8d4a1f7b920"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.add_column("drafts", sa.Column("origin_type", sa.String(40), nullable=True))
+    op.add_column("drafts", sa.Column("linked_work_task_id", sa.Text(), nullable=True))
+    op.execute("""
+        UPDATE public.drafts
+        SET origin_type = CASE
+            WHEN reference_type = 'DAK_RECEIPT' THEN 'DAK_REPLY'
+            WHEN reference_type = 'OFFICE_FILE' THEN 'FILE_CORRESPONDENCE'
+            ELSE 'OTHER_FILE_CORRESPONDENCE'
+        END
+        WHERE origin_type IS NULL
+    """)
+    op.create_index("ix_drafts_linked_work_task_id", "drafts", ["linked_work_task_id"])
+
+    op.create_table(
+        "draft_pertains_to",
+        sa.Column("id", sa.Text(), primary_key=True, server_default=sa.text("gen_random_uuid()::text")),
+        sa.Column("draft_id", sa.Text(), nullable=False),
+        sa.Column("contact_id", sa.Text(), nullable=False),
+        sa.Column("identity_scope", sa.String(20), nullable=False),
+        sa.Column("contact_name_snapshot", sa.String(200), nullable=False),
+        sa.Column("designation_snapshot", sa.String(200)),
+        sa.Column("organization_snapshot", sa.String(250)),
+        sa.Column("created_by_user_id", sa.Text(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("draft_id", "contact_id", name="uq_draft_pertains_to_contact"),
+    )
+    op.create_index("ix_draft_pertains_to_draft_id", "draft_pertains_to", ["draft_id"])
+
+    op.add_column("dispatches", sa.Column("communication_number", sa.String(150)))
+    op.add_column("dispatches", sa.Column("communication_date", sa.Date()))
+    op.add_column("dispatches", sa.Column("received_mode", sa.String(100)))
+    op.add_column("dispatches", sa.Column("received_date", sa.Date()))
+    op.add_column("dispatches", sa.Column("assigned_to_user_id", sa.Text()))
+    op.add_column("dispatches", sa.Column("disposed_by_user_id", sa.Text()))
+    op.add_column("dispatches", sa.Column("disposed_date", sa.Date()))
+    op.add_column("dispatches", sa.Column("previous_reference_no", sa.String(250)))
+    op.add_column("dispatches", sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()))
+    op.add_column("dispatches", sa.Column("deleted_at", sa.DateTime(timezone=True)))
+    op.add_column("dispatches", sa.Column("deleted_by_user_id", sa.Text()))
+    op.create_index("ix_dispatches_register_active", "dispatches", ["is_deleted", "dispatched_at"])
+
+
+def downgrade() -> None:
+    op.drop_index("ix_dispatches_register_active", table_name="dispatches")
+    for column in ("deleted_by_user_id", "deleted_at", "is_deleted", "previous_reference_no",
+                   "disposed_date", "disposed_by_user_id", "assigned_to_user_id",
+                   "received_date", "received_mode", "communication_date", "communication_number"):
+        op.drop_column("dispatches", column)
+    op.drop_index("ix_draft_pertains_to_draft_id", table_name="draft_pertains_to")
+    op.drop_table("draft_pertains_to")
+    op.drop_index("ix_drafts_linked_work_task_id", table_name="drafts")
+    op.drop_column("drafts", "linked_work_task_id")
+    op.drop_column("drafts", "origin_type")
