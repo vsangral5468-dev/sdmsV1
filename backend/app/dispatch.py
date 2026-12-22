@@ -515,6 +515,7 @@ def create_dispatch(
         raise HTTPException(409, "Correspondence number is missing from the Dispatch Register.")
     communication_number = register_row["communication_number"]
 
+    try:
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
             {"k": f"smartdms-dispatch:{prefix}:{now.year}"},
