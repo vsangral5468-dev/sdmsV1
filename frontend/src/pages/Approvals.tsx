@@ -1,15 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ToastFn } from "../types";
-import {
-  createRoute, decideApproval, getRouteSteps, listPending, listPosts,
-  listRoutes, listSubmittableDrafts, submitDraft,
-  type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
-} from "../services/approvalsApi";
+import { decideApproval, listPending, type PendingApproval } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
 type Props = { toast: ToastFn };
-type Tab = "queue" | "submit" | "routes";
 
 function displayDate(value?: string | null): string {
   if (!value) return "—";
@@ -18,298 +12,127 @@ function displayDate(value?: string | null): string {
 }
 
 export function Approvals({ toast }: Props) {
-  const [tab, setTab] = useState<Tab>("queue");
-  const [error, setError] = useState("");
-
   const [pending, setPending] = useState<PendingApproval[]>([]);
-  const [pendingNote, setPendingNote] = useState("");
-  const [loadingPending, setLoadingPending] = useState(false);
-  const [deciding, setDeciding] = useState<{ id: string; decision: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [deciding, setDeciding] = useState<{ id: string; decision: "APPROVED" | "RETURNED" | "REJECTED" } | null>(null);
   const [remarks, setRemarks] = useState("");
-  const [busyDecision, setBusyDecision] = useState(false);
-
-  const [drafts, setDrafts] = useState<SubmittableDraft[]>([]);
-  const [loadingDrafts, setLoadingDrafts] = useState(false);
-  const [selectedDraft, setSelectedDraft] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const [routes, setRoutes] = useState<ApprovalRoute[]>([]);
-  const [loadingRoutes, setLoadingRoutes] = useState(false);
-  const [posts, setPosts] = useState<PostOption[]>([]);
-  const [routeName, setRouteName] = useState("");
-  const [routeNature, setRouteNature] = useState("");
-  const [routeSteps, setRouteSteps] = useState<{ approver_post_id: string; required_action: string; is_mandatory: boolean }[]>(
-    [{ approver_post_id: "", required_action: "APPROVE", is_mandatory: true }]
-  );
-  const [savingRoute, setSavingRoute] = useState(false);
-  const [expandedRoute, setExpandedRoute] = useState<string | null>(null);
-  const [expandedSteps, setExpandedSteps] = useState<RouteStep[]>([]);
+  const [busy, setBusy] = useState(false);
 
   const loadPending = useCallback(async () => {
-    setLoadingPending(true);
+    setLoading(true);
+    setError("");
     try {
       const result = await listPending();
       setPending(result.items ?? []);
-      setPendingNote(result.note ?? "");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not load pending approvals.", "error");
-    } finally { setLoadingPending(false); }
-  }, [toast]);
-
-  const loadDrafts = useCallback(async () => {
-    setLoadingDrafts(true);
-    try {
-      const result = await listSubmittableDrafts();
-      setDrafts(result.items ?? []);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not load drafts.", "error");
-    } finally { setLoadingDrafts(false); }
-  }, [toast]);
-
-  const loadRoutes = useCallback(async () => {
-    setLoadingRoutes(true);
-    try {
-      const result = await listRoutes();
-      setRoutes(result.items ?? []);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not load routes.", "error");
-    } finally { setLoadingRoutes(false); }
-  }, [toast]);
-
-  const loadPosts = useCallback(async () => {
-    try {
-      const result = await listPosts();
-      setPosts(result.items ?? []);
-    } catch { setPosts([]); }
+      const message = e instanceof Error ? e.message : "Could not load Admin approval queue.";
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { void Promise.resolve().then(() => loadPending()); }, [loadPending]);
-  useEffect(() => { void Promise.resolve().then(() => loadDrafts()); }, [loadDrafts]);
-  useEffect(() => { void Promise.resolve().then(() => loadRoutes()); }, [loadRoutes]);
-  useEffect(() => { void Promise.resolve().then(() => loadPosts()); }, [loadPosts]);
-
-  const submittable = drafts.filter(d => d.draft_status === "DRAFT" || d.draft_status === "WORKING" || d.draft_status === "REJECTED");
+  useEffect(() => {
+    void Promise.resolve().then(() => loadPending());
+  }, [loadPending]);
 
   async function confirmDecision() {
     if (!deciding) return;
-    setBusyDecision(true);
+    if (deciding.decision !== "APPROVED" && !remarks.trim()) {
+      setError("A reason is required when returning or rejecting a draft.");
+      return;
+    }
+    setBusy(true);
+    setError("");
     try {
       const result = await decideApproval(deciding.id, deciding.decision, remarks.trim() || null);
       toast(`Decision recorded. Draft is now ${result.draft_status}.`, "success");
-      setDeciding(null); setRemarks("");
+      setDeciding(null);
+      setRemarks("");
       await loadPending();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Decision could not be recorded.", "error");
-    } finally { setBusyDecision(false); }
-  }
-
-  async function doSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedDraft) { setError("Select a draft to submit."); return; }
-    setSubmitting(true); setError("");
-    try {
-      const result = await submitDraft(selectedDraft);
-      toast(result.status === "PENDING_APPROVAL" ? "Draft sent to Admin for approval." : "Draft approved; approval was not required.", "success");
-      setSelectedDraft("");
-      await loadDrafts();
-      await loadPending();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Draft could not be submitted.";
-      setError(message); toast(message, "error");
-    } finally { setSubmitting(false); }
-  }
-
-  async function doCreateRoute(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!routeName.trim()) { setError("Enter a route name."); return; }
-    const validSteps = routeSteps.filter(s => s.approver_post_id);
-    if (validSteps.length === 0) { setError("Add at least one step with an approver post."); return; }
-    setSavingRoute(true); setError("");
-    try {
-      await createRoute({ route_name: routeName.trim(), draft_nature: routeNature.trim() || null, steps: validSteps });
-      toast(`Route "${routeName.trim()}" created with ${validSteps.length} step${validSteps.length === 1 ? "" : "s"}.`, "success");
-      setRouteName(""); setRouteNature("");
-      setRouteSteps([{ approver_post_id: "", required_action: "APPROVE", is_mandatory: true }]);
-      await loadRoutes();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Route could not be created.";
-      setError(message); toast(message, "error");
-    } finally { setSavingRoute(false); }
-  }
-
-  async function toggleRoute(name: string) {
-    if (expandedRoute === name) { setExpandedRoute(null); setExpandedSteps([]); return; }
-    try {
-      const result = await getRouteSteps(name);
-      setExpandedRoute(name);
-      setExpandedSteps(result.items ?? []);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not load route steps.", "error");
+      const message = e instanceof Error ? e.message : "Decision could not be recorded.";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusy(false);
     }
   }
 
-  function updateStep(index: number, patch: Partial<{ approver_post_id: string; required_action: string; is_mandatory: boolean }>) {
-    setRouteSteps(current => current.map((s, i) => i === index ? { ...s, ...patch } : s));
+  function startDecision(id: string, decision: "APPROVED" | "RETURNED" | "REJECTED") {
+    setDeciding({ id, decision });
+    setRemarks("");
+    setError("");
   }
 
   return <div className="dak-page">
     <div className="dak-toolbar">
       <div>
-        <strong>Draft Approvals</strong>
-        <div className="dak-muted">Admin reviews submitted drafts and approves, returns or rejects them</div>
+        <strong>Admin Draft Approval</strong>
+        <div className="dak-muted">Single-stage Admin review — approve, return for revision or reject.</div>
       </div>
-      <div className="dak-search">
-        <button className={`dak-btn ${tab === "queue" ? "dak-btn-primary" : ""}`} onClick={() => { setTab("queue"); setError(""); }}>My queue</button>
-      </div>
+      <button className="dak-btn" type="button" onClick={() => void loadPending()} disabled={loading}>
+        {loading ? "Refreshing…" : "Refresh"}
+      </button>
     </div>
 
     {error && <div className="dak-notice dak-error" role="alert">{error}</div>}
 
-    {tab === "queue" && <section className="dak-panel">
+    <section className="dak-panel">
       <div className="dak-panel-head">
-        <div><h2>Pending my approval</h2><p>{loadingPending ? "Loading…" : `${pending.length} awaiting decision`}</p></div>
-        <button className="dak-btn" onClick={() => void loadPending()} disabled={loadingPending}>Refresh</button>
+        <div>
+          <h2>Pending Admin Approval</h2>
+          <p>{loading ? "Loading…" : `${pending.length} draft(s) awaiting decision`}</p>
+        </div>
       </div>
-      {pendingNote && <div className="dak-notice">{pendingNote}</div>}
-      {loadingPending ? <div className="dak-empty">Loading…</div> :
+      {loading ? <div className="dak-empty">Loading Admin approval queue…</div> :
         pending.length === 0 ? <div className="dak-empty">Nothing is awaiting Admin approval right now.</div> :
-        <div className="dak-table-wrap"><table className="dak-table">
-          <thead><tr><th>DRAFT</th><th>TITLE</th><th>STEP</th><th>POST</th><th>ASSIGNED</th><th>DECISION</th></tr></thead>
-          <tbody>
-            {pending.map(p => <tr key={p.id}>
-              <td><strong>{p.draft_number}</strong><div className="dak-muted">{p.draft_nature}</div></td>
-              <td>{p.draft_title}</td>
-              <td>{p.approval_sequence}</td>
-              <td>{p.approver_post_name || "—"}</td>
-              <td>{displayDate(p.assigned_at)}</td>
-              <td>
-                {deciding?.id === p.id ? <span className="dak-muted">Choose below…</span> : <>
-                  <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "APPROVED" }); setRemarks(""); }}>Approve</button>
-                  {" · "}
-                  <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "RETURNED" }); setRemarks(""); }}>Return for Revision</button>
-                  {" · "}
-                  <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "REJECTED" }); setRemarks(""); }}>Reject</button>
-                </>}
-              </td>
-            </tr>)}
-            {deciding && <tr>
-              <td colSpan={6}>
-                <div className="dak-form">
-                  <div className="dak-field dak-field-full">
-                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} remarks {deciding.decision === "APPROVED" ? "(optional)" : "(required)"}</label>
-                    <textarea id="decisionRemarks" rows={2} required={deciding.decision !== "APPROVED"} value={remarks} onChange={e => setRemarks(e.target.value)}
-                      placeholder={deciding.decision === "RETURNED" ? "Explain the revisions required…" : deciding.decision === "REJECTED" ? "Provide the reason for rejection…" : "Optional approval note…"} />
-                  </div>
-                  <div className="dak-form-footer">
-                    <button type="button" className="dak-btn" onClick={() => { setDeciding(null); setRemarks(""); }}>Cancel</button>
-                    <button type="button" className="dak-btn dak-btn-primary" disabled={busyDecision || (deciding.decision !== "APPROVED" && !remarks.trim())} onClick={() => void confirmDecision()}>
-                      {busyDecision ? "Recording…" : `Confirm ${deciding.decision.toLowerCase()}`}
-                    </button>
-                  </div>
-                </div>
-              </td>
-            </tr>}
-          </tbody>
-        </table></div>}
-    </section>}
-
-    {tab === "submit" && <section className="dak-panel">
-      <div className="dak-panel-head">
-        <div><h2>Submit a draft for approval</h2><p>DRAFT, WORKING or REJECTED drafts can be submitted. Approval-required drafts are routed to the Admin queue.</p></div>
-        <button className="dak-btn" onClick={() => void loadDrafts()} disabled={loadingDrafts}>Refresh</button>
-      </div>
-      {loadingDrafts ? <div className="dak-empty">Loading drafts…</div> :
-        submittable.length === 0 ? <div className="dak-empty">No drafts are in a submittable state (DRAFT, WORKING or REJECTED).</div> :
-        <form className="dak-form" onSubmit={doSubmit}>
-          <div className="dak-field dak-field-wide">
-            <label htmlFor="draftToSubmit">Draft to submit *</label>
-            <select id="draftToSubmit" required value={selectedDraft} onChange={e => setSelectedDraft(e.target.value)}>
-              <option value="">— Select a draft —</option>
-              {submittable.map(d => <option key={d.id} value={d.id}>{d.draft_number} — {d.draft_title} ({d.draft_status})</option>)}
-            </select>
-          </div>
-          <div className="dak-form-footer">
-            <button type="submit" className="dak-btn dak-btn-primary" disabled={submitting || !selectedDraft}>
-              {submitting ? "Submitting…" : "Submit for approval"}
-            </button>
-          </div>
-        </form>}
-    </section>}
-
-    {tab === "routes" && <>
-      <section className="dak-panel">
-        <div className="dak-panel-head">
-          <div><h2>Create an approval route</h2><p>A route is an ordered list of posts that must approve a draft. It matches drafts by nature.</p></div>
-          <button className="dak-btn" onClick={() => void loadRoutes()} disabled={loadingRoutes}>Refresh</button>
-        </div>
-        {posts.length === 0 && <div className="dak-notice">No posts exist yet. Create posts first (Organization) — a route needs approver posts.</div>}
-        <form className="dak-form" onSubmit={doCreateRoute}>
-          <div className="dak-field">
-            <label htmlFor="routeName">Route name *</label>
-            <input id="routeName" required maxLength={200} value={routeName} onChange={e => setRouteName(e.target.value)} placeholder="e.g. Standard Letter Approval" />
-          </div>
-          <div className="dak-field">
-            <label htmlFor="routeNature">Matches draft nature</label>
-            <input id="routeNature" maxLength={100} value={routeNature} onChange={e => setRouteNature(e.target.value)} placeholder="e.g. Letter (blank = any)" />
-          </div>
-          {routeSteps.map((step, i) => (
-            <div className="dak-field dak-field-wide" key={i}>
-              <label htmlFor={`stepPost${i}`}>Step {i + 1} — approver post *</label>
-              <select id={`stepPost${i}`} value={step.approver_post_id} onChange={e => updateStep(i, { approver_post_id: e.target.value })}>
-                <option value="">— Select post —</option>
-                {posts.map(p => <option key={p.id} value={p.id}>{p.post_name} ({p.post_code})</option>)}
-              </select>
-              <small>
-                <button type="button" className="dak-link" onClick={() => setRouteSteps(current => current.filter((_, x) => x !== i))} disabled={routeSteps.length === 1}>remove step</button>
-              </small>
-            </div>
-          ))}
-          <div className="dak-form-footer">
-            <button type="button" className="dak-btn" onClick={() => setRouteSteps(current => [...current, { approver_post_id: "", required_action: "APPROVE", is_mandatory: true }])}>+ Add step</button>
-            <button type="submit" className="dak-btn dak-btn-primary" disabled={savingRoute || posts.length === 0}>
-              {savingRoute ? "Creating…" : "Create route"}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="dak-panel">
-        <div className="dak-panel-head">
-          <div><h2>Existing routes ({routes.length})</h2><p>Click a route to see its steps.</p></div>
-        </div>
-        {loadingRoutes ? <div className="dak-empty">Loading…</div> :
-          routes.length === 0 ? <div className="dak-empty">No approval routes configured. Create one above.</div> :
-          <div className="dak-table-wrap"><table className="dak-table">
-            <thead><tr><th>ROUTE</th><th>MATCHES NATURE</th><th>STEPS</th><th>DETAIL</th></tr></thead>
+        <div className="dak-table-wrap">
+          <table className="dak-table">
+            <thead><tr><th>Draft Number</th><th>Title</th><th>Draft Nature</th><th>Submitted</th><th>Decision</th></tr></thead>
             <tbody>
-              {routes.map(r => (
-                <React.Fragment key={r.route_name}>
-                  <tr>
-                    <td><strong>{r.route_name}</strong></td>
-                    <td>{r.draft_nature || "Any"}</td>
-                    <td>{r.step_count}</td>
-                    <td><button className="dak-link" onClick={() => void toggleRoute(r.route_name)}>{expandedRoute === r.route_name ? "Hide steps" : "Show steps"}</button></td>
-                  </tr>
-                  {expandedRoute === r.route_name && (
-                    <tr>
-                      <td colSpan={4}>
-                        {expandedSteps.length === 0 ? <span className="dak-muted">No steps.</span> : (
-                          <ol style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                            {expandedSteps.map(s => (
-                              <li key={s.step_number}>
-                                {s.approver_post_name || s.approver_post_id} — {s.required_action}{s.is_mandatory ? " (mandatory)" : " (optional)"}
-                              </li>
-                            ))}
-                          </ol>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
+              {pending.map(item => <tr key={item.id}>
+                <td><strong>{item.draft_number}</strong></td>
+                <td>{item.draft_title}</td>
+                <td>{item.draft_nature}</td>
+                <td>{displayDate(item.assigned_at)}</td>
+                <td>
+                  {deciding?.id === item.id ? <span className="dak-muted">Decision pending below</span> : <div className="flex flex-wrap gap-2">
+                    <button type="button" className="dak-link" onClick={() => startDecision(item.id, "APPROVED")}>Approve</button>
+                    <button type="button" className="dak-link" onClick={() => startDecision(item.id, "RETURNED")}>Return for Revision</button>
+                    <button type="button" className="dak-link" onClick={() => startDecision(item.id, "REJECTED")}>Reject</button>
+                  </div>}
+                </td>
+              </tr>)}
+              {deciding && <tr>
+                <td colSpan={5}>
+                  <div className="dak-form">
+                    <div className="dak-field dak-field-full">
+                      <label htmlFor="adminDecisionRemarks">
+                        {deciding.decision === "APPROVED" ? "Approval remarks (optional)" :
+                          deciding.decision === "RETURNED" ? "Revision instructions (required)" : "Rejection reason (required)"}
+                      </label>
+                      <textarea id="adminDecisionRemarks" rows={3} value={remarks}
+                        onChange={e => setRemarks(e.target.value)}
+                        placeholder={deciding.decision === "RETURNED" ? "Explain what must be corrected…" :
+                          deciding.decision === "REJECTED" ? "Explain why this draft is rejected…" : "Optional approval remarks…"} />
+                    </div>
+                    <div className="dak-form-footer">
+                      <button type="button" className="dak-btn" disabled={busy}
+                        onClick={() => { setDeciding(null); setRemarks(""); }}>Cancel</button>
+                      <button type="button" className="dak-btn dak-btn-primary"
+                        disabled={busy || (deciding.decision !== "APPROVED" && !remarks.trim())}
+                        onClick={() => void confirmDecision()}>
+                        {busy ? "Recording…" : `Confirm ${deciding.decision.toLowerCase()}`}
+                      </button>
+                    </div>
+                  </div>
+                </td>
+              </tr>}
             </tbody>
-          </table></div>}
-      </section>
-    </>}
+          </table>
+        </div>}
+    </section>
   </div>;
 }
