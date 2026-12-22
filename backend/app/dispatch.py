@@ -50,6 +50,20 @@ class DispatchCreate(BaseModel):
     recipients: list[DispatchRecipient] = Field(default_factory=list)
 
 
+
+class DispatchRegisterUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    communication_number: str | None = Field(default=None, max_length=150)
+    communication_date: str | None = None
+    received_mode: str | None = Field(default=None, max_length=100)
+    received_date: str | None = None
+    assigned_to_user_id: str | None = None
+    disposed_by_user_id: str | None = None
+    disposed_date: str | None = None
+    previous_reference_no: str | None = Field(default=None, max_length=250)
+    remarks: str | None = None
+
+
 def _guard_database(db: Session) -> None:
     require_configured_database(db, "dispatch operation")
 
@@ -162,12 +176,23 @@ def list_dispatches(
             text("""
         SELECT dp.id, dp.dispatch_number, dp.dispatch_mode, dp.dispatch_status,
                dp.dispatched_at, dp.delivery_reference, dp.delivery_status,
-               d.draft_number, d.draft_title,
+               dp.communication_number, dp.communication_date, dp.received_mode, dp.received_date,
+               dp.assigned_to_user_id, dp.disposed_by_user_id, dp.disposed_date,
+               dp.previous_reference_no, dp.delivery_remarks AS remarks,
+               d.draft_number, d.draft_title, d.subject,
+               ct.type_name AS communication_type_name,
+               f.file_number, f.file_title,
+               r.diary_number, r.diary_received_date,
                (SELECT COUNT(*) FROM public.dispatch_recipients dr WHERE dr.dispatch_id = dp.id) AS recipient_count
         FROM public.dispatches dp
         LEFT JOIN public.drafts d ON d.id::text = dp.draft_id
-        WHERE (CAST(:q AS text) IS NULL OR CAST(:q AS text) = ''
-               OR dp.dispatch_number ILIKE :pattern OR d.draft_number ILIKE :pattern)
+        LEFT JOIN public.communication_types ct ON ct.id::text = d.communication_type_id
+        LEFT JOIN public.office_files f ON f.id::text = d.office_file_id
+        LEFT JOIN public.document_receipts r ON r.id::text = d.source_receipt_id
+        WHERE dp.is_deleted = false
+          AND (CAST(:q AS text) IS NULL OR CAST(:q AS text) = ''
+               OR dp.dispatch_number ILIKE :pattern OR d.draft_number ILIKE :pattern
+               OR d.subject ILIKE :pattern OR f.file_number ILIKE :pattern OR f.file_title ILIKE :pattern)
         ORDER BY dp.dispatched_at DESC
         LIMIT :limit
     """),
@@ -177,6 +202,68 @@ def list_dispatches(
         .all()
     )
     return {"items": [dict(r) for r in rows], "count": len(rows)}
+
+
+
+@router.patch("/{dispatch_id}/register")
+def update_dispatch_register(
+    dispatch_id: str,
+    payload: DispatchRegisterUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.update")
+    current = db.execute(
+        text("SELECT * FROM public.dispatches WHERE id::text=:id AND is_deleted=false FOR UPDATE"),
+        {"id": dispatch_id},
+    ).mappings().first()
+    if not current:
+        raise HTTPException(status_code=404, detail="Dispatch register entry not found.")
+    values = payload.model_dump()
+    values["remarks"] = values.pop("remarks")
+    db.execute(text("""
+        UPDATE public.dispatches SET
+            communication_number=:communication_number,
+            communication_date=CAST(:communication_date AS date),
+            received_mode=:received_mode,
+            received_date=CAST(:received_date AS date),
+            assigned_to_user_id=:assigned_to_user_id,
+            disposed_by_user_id=:disposed_by_user_id,
+            disposed_date=CAST(:disposed_date AS date),
+            previous_reference_no=:previous_reference_no,
+            delivery_remarks=:remarks
+        WHERE id::text=:id
+    """), {**values, "id": dispatch_id})
+    _audit(db, dispatch_id, "DISPATCH_REGISTER_UPDATED", str(user.id),
+           {"before": dict(current), "after": values})
+    db.commit()
+    return {"id": dispatch_id, "updated": True}
+
+
+@router.delete("/{dispatch_id}")
+def delete_dispatch_register_entry(
+    dispatch_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+):
+    _guard_database(db)
+    _require_permission(db, user, "dispatch.delete")
+    current = db.execute(
+        text("SELECT id, dispatch_number, dispatch_status FROM public.dispatches WHERE id::text=:id AND is_deleted=false FOR UPDATE"),
+        {"id": dispatch_id},
+    ).mappings().first()
+    if not current:
+        raise HTTPException(status_code=404, detail="Dispatch register entry not found.")
+    now = datetime.now(UTC)
+    db.execute(text("""
+        UPDATE public.dispatches SET is_deleted=true, deleted_at=:at, deleted_by_user_id=:uid
+        WHERE id::text=:id
+    """), {"at": now, "uid": str(user.id), "id": dispatch_id})
+    _audit(db, dispatch_id, "DISPATCH_REGISTER_ENTRY_DELETED", str(user.id),
+           {"dispatch_number": current["dispatch_number"], "deletion": "soft"})
+    db.commit()
+    return {"id": dispatch_id, "deleted": True}
 
 
 @router.get("/{dispatch_id}")
