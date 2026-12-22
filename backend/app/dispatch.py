@@ -351,6 +351,7 @@ def update_correspondence_register(
         UPDATE public.draft_dispatch_register SET
             communication_number=COALESCE(:communication_number, communication_number),
             communication_date=COALESCE(CAST(:communication_date AS date), communication_date),
+            communication_date_is_manual=CASE WHEN :communication_date IS NOT NULL THEN true ELSE communication_date_is_manual END,
             received_mode=:received_mode, received_date=CAST(:received_date AS date),
             assigned_to_user_id=:assigned_to_user_id, disposed_by_user_id=:disposed_by_user_id,
             disposed_date=CAST(:disposed_date AS date), reference_no=:reference_no,
@@ -498,8 +499,8 @@ def create_dispatch(
 
     now = datetime.now(UTC)
     register_row = db.execute(text("""
-        SELECT communication_number, communication_date, received_mode,
-               received_date, assigned_to_user_id, reference_no,
+        SELECT communication_number, communication_date, communication_date_is_manual,
+               received_mode, received_date, assigned_to_user_id, reference_no,
                previous_reference_no
         FROM public.draft_dispatch_register
         WHERE draft_id::text=:did AND is_deleted=false
@@ -507,8 +508,8 @@ def create_dispatch(
     """), {"did": payload.draft_id}).mappings().first()
     if not register_row:
         raise HTTPException(409, "Approved draft has no active correspondence register entry.")
-    if not register_row["communication_date"]:
-        raise HTTPException(409, "Enter the manual Communication Date in the Dispatch Register before physical dispatch.")
+    if not register_row["communication_date"] or not register_row["communication_date_is_manual"]:
+        raise HTTPException(409, "Enter the official Communication Date manually in the Dispatch Register before physical dispatch.")
     if not register_row["communication_number"]:
         raise HTTPException(409, "Correspondence number is missing from the Dispatch Register.")
     communication_number = register_row["communication_number"]
