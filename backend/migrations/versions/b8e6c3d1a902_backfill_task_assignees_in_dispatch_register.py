@@ -14,7 +14,7 @@ depends_on = None
 def upgrade() -> None:
     op.execute("""
         UPDATE public.draft_dispatch_register rr
-        SET assigned_to_user_id = wt.assigned_to_user_id,
+        SET assigned_to_user_id = wt.assigned_to_user_id::text,
             updated_at = now()
         FROM public.drafts d
         JOIN public.work_tasks wt
