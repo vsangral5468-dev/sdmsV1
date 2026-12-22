@@ -716,7 +716,8 @@ def get_task(
                                'document_asset_id', ta.document_asset_id,
                                'original_filename', cd.original_filename,
                                'mime_type', cd.mime_type,
-                               'file_size_bytes', cd.file_size_bytes
+                               'file_size_bytes', cd.file_size_bytes,
+                               'open_path', '/api/ingestion/files/' || ta.document_asset_id::text
                            ) ORDER BY ta.created_at, ta.id
                        ) FILTER (WHERE ta.id IS NOT NULL),
                        '[]'::jsonb
