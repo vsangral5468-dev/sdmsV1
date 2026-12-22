@@ -230,7 +230,8 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   const [dueAt, setDueAt] = useState('');
   const [initialTaskFiles, setInitialTaskFiles] = useState<Array<{ file: File; retentionType: 'TEMP' | 'PERM'; indexInSearch: boolean }>>([]);
 
-  const currentUserId = (user as UserInfo & { id?: string }).id;
+  // Resolve the signed-in Admin from the active-user list used by the assignment form.
+  const currentUserId = users.find(item => item.username === user.username)?.id;
   const isAdmin = Boolean(
     (user as UserInfo & { role?: string; roles?: string[] }).role?.toLowerCase() === 'admin' ||
     (user as UserInfo & { roles?: string[] }).roles?.some(role =>
