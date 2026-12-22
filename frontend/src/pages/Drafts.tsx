@@ -87,12 +87,6 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
 
   useEffect(() => {
-    if (!sectionId) return;
-    void loadCategories(sectionId);
-    void searchOfficeFiles("", sectionId);
-  }, [sectionId, searchOfficeFiles]);
-
-  useEffect(() => {
     if (categoryId) loadSubcategories(categoryId);
     else { queueMicrotask(() => { setSubcategories([]); setSubcategoryId(""); }); }
   }, [categoryId]);
@@ -187,6 +181,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
     }
   }, [sectionId, toast]);
+
+  useEffect(() => {
+    if (!sectionId) return;
+    void loadCategories(sectionId);
+    void searchOfficeFiles("", sectionId);
+  }, [sectionId, searchOfficeFiles]);
 
 
   async function searchContacts(q: string) {
