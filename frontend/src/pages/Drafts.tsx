@@ -83,13 +83,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [draftNatures, setDraftNatures] = useState<MasterOption[]>([]);
   const [dakReceipts, setDakReceipts] = useState<ReferenceItem[]>([]);
   const [officeFiles, setOfficeFiles] = useState<ReferenceItem[]>([]);
+  const [officeFilesLoading, setOfficeFilesLoading] = useState(false);
 
   useEffect(() => { void Promise.resolve().then(() => { loadDrafts(); loadAllMasters(); }); }, []);
-
-  useEffect(() => {
-    if (categoryId) loadSubcategories(categoryId);
-    else { queueMicrotask(() => { setSubcategories([]); setSubcategoryId(""); }); }
-  }, [categoryId]);
 
   async function loadDrafts() {
     setLoading(true);
@@ -166,6 +162,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const searchOfficeFiles = useCallback(async (q: string, sid = sectionId) => {
     const token = localStorage.getItem('smartdms_access_token');
     if (!token || !sid) { setOfficeFiles([]); return; }
+    setOfficeFilesLoading(true);
     try {
       const params = new URLSearchParams({ q, section_id: sid });
       const res = await fetch(`${API_BASE_URL}/api/drafts/references/office-files?${params.toString()}`, {
@@ -179,6 +176,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     } catch (err) {
       setOfficeFiles([]);
       toast(err instanceof Error ? err.message : 'Could not load Office Files.', 'error');
+    } finally {
+      setOfficeFilesLoading(false);
     }
   }, [sectionId, toast]);
 
@@ -344,7 +343,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <option value="">{sectionId ? "— Select Office File —" : "— Select Section First —"}</option>
                 {officeFiles.map(f => <option key={f.id} value={f.id}>{f.file_number} — {f.file_title}</option>)}
               </select>
-              {sectionId && officeFiles.length === 0 && <p className="text-xs text-gray-500 mt-1">No matching files loaded yet. Search by file number or title.</p>}
+              {sectionId && officeFilesLoading && <p className="text-xs text-gray-500 mt-1">Loading registered Office Files for this section…</p>}
+              {sectionId && !officeFilesLoading && officeFiles.length === 0 && <p className="text-xs text-amber-700 mt-1">No registered Office Files found in this section. Check the selected section or file registration.</p>}
+              {sectionId && !officeFilesLoading && officeFiles.length > 0 && <p className="text-xs text-gray-500 mt-1">{officeFiles.length} registered file(s) available in this section.</p>}
             </div>
 
             {/* Row 1: Title, Subject, Format */}
@@ -439,7 +440,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
                   <select
                     value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
+                    onChange={(e) => { const nextCategoryId = e.target.value; setCategoryId(nextCategoryId); setSubcategoryId(""); setSubcategories([]); if (nextCategoryId) void loadSubcategories(nextCategoryId); }}
                     disabled={!sectionId}
                     className="w-full border border-gray-300 rounded px-3 py-2 disabled:bg-gray-100"
                   >
