@@ -461,6 +461,10 @@ def create_draft(
     reference_number: str | None = Form(None, max_length=250),
     enable_multi_sign: bool = Form(False),
     approval_required: bool = Form(False),
+    draft_origin_type: str = Form(...),
+    work_task_id: str | None = Form(None),
+    content: str = Form(...),
+    pertains_to_ids: list[str] = Form([]),
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.create")
@@ -470,6 +474,24 @@ def create_draft(
     if reference_type not in REFERENCE_TYPES:
         raise HTTPException(422, f"reference_type must be one of {REFERENCE_TYPES}")
 
+    if not section_id or not office_file_id:
+        raise HTTPException(422, "Select Section and Office File first.")
+    if not draft_nature.strip() if "draft_nature" in locals() else False:
+        raise HTTPException(422, "Draft Nature is required.")
+    if not content.strip():
+        raise HTTPException(422, "Draft Content is required.")
+    if draft_origin_type not in {"DAK_REPLY", "NEW_CORRESPONDENCE", "TASK_RELATED", "OTHER_FILE_RELATED"}:
+        raise HTTPException(422, "Invalid Drafting Type.")
+    if draft_origin_type == "DAK_REPLY":
+        valid_receipt = db.execute(text("SELECT 1 FROM public.document_receipts WHERE id::text=:rid AND office_file_id::text=:fid"), {"rid": source_receipt_id or "", "fid": office_file_id}).scalar()
+        if not source_receipt_id or not valid_receipt:
+            raise HTTPException(422, "Select a registered DAK belonging to this Office File.")
+    if draft_origin_type == "TASK_RELATED":
+        valid_task = db.execute(text("SELECT 1 FROM public.work_tasks WHERE id::text=:tid AND office_file_id::text=:fid AND upper(status)='APPROVED'"), {"tid": work_task_id or "", "fid": office_file_id}).scalar()
+        if not valid_task:
+            raise HTTPException(422, "Select an approved Work Task belonging to this Office File.")
+    if draft_origin_type != "DAK_REPLY":
+        source_receipt_id = None
     # Validate reference consistency
     if reference_type == "DAK_RECEIPT" and not source_receipt_id:
         raise HTTPException(
@@ -493,7 +515,7 @@ def create_draft(
                 section_id, category_id, subcategory_id, priority_id,
                 communication_type_id, language_id, recipient_type_id,
                 reference_type, source_receipt_id, office_file_id, reference_number,
-                enable_multi_sign, approval_required,
+                enable_multi_sign, approval_required, draft_origin_type, work_task_id,
                 created_by_user_id, created_at, updated_at,
                 draft_status
             ) VALUES (
@@ -501,7 +523,7 @@ def create_draft(
                 :section_id, :category_id, :subcategory_id, :priority_id,
                 :communication_type_id, :language_id, :recipient_type_id,
                 :reference_type, :source_receipt_id, :office_file_id, :reference_number,
-                :enable_multi_sign, :approval_required,
+                :enable_multi_sign, :approval_required, :draft_origin_type, :work_task_id,
                 :created_by_user_id, :created_at, :updated_at,
                 'DRAFT'
             )
@@ -525,6 +547,8 @@ def create_draft(
                 "reference_number": reference_number,
                 "enable_multi_sign": enable_multi_sign,
                 "approval_required": approval_required,
+                "draft_origin_type": draft_origin_type,
+                "work_task_id": work_task_id if draft_origin_type == "TASK_RELATED" else None,
                 "created_by_user_id": str(user.id),
                 "created_at": now,
                 "updated_at": now,
@@ -536,10 +560,10 @@ def create_draft(
         db.execute(
             text("""
             INSERT INTO public.draft_versions (
-                id, draft_id, version_number, version_status,
+                id, draft_id, version_number, draft_content, content_plain_text, version_status,
                 created_by_user_id, created_at, is_immutable
             ) VALUES (
-                :id, :draft_id, 1, 'DRAFT',
+                :id, :draft_id, 1, :content, :content, 'DRAFT',
                 :user_id, :now, false
             )
         """),
@@ -548,8 +572,24 @@ def create_draft(
                 "draft_id": draft_id,
                 "user_id": str(user.id),
                 "now": now,
+                "content": content,
             },
         )
+
+        for contact_id in dict.fromkeys(pertains_to_ids):
+            person = db.execute(text("""
+                SELECT id::text AS id, contact_name, designation,
+                       COALESCE(organization, organization_name) AS organization,
+                       COALESCE(identity_scope, 'EXTERNAL') AS identity_scope
+                FROM public.contacts WHERE id::text=:id AND is_active=true
+            """), {"id": contact_id}).mappings().first()
+            if not person:
+                raise HTTPException(422, "A selected Pertains To contact is unavailable.")
+            db.execute(text("""
+                INSERT INTO public.draft_pertains_to
+                (draft_id, contact_id, identity_scope, name_snapshot, designation_snapshot, organization_snapshot)
+                VALUES (:did, :cid, :scope, :name, :designation, :organization)
+            """), {"did": draft_id, "cid": person["id"], "scope": person["identity_scope"], "name": person["contact_name"], "designation": person["designation"], "organization": person["organization"]})
 
         db.execute(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
