@@ -951,6 +951,90 @@ def list_task_attachments(
     return {"items": [dict(row) for row in rows], "count": len(rows)}
 
 
+@router.post("/{task_id}/reassign")
+def reassign_task(
+    task_id: UUID,
+    payload: TaskReassign,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    task = _task_or_404(db, task_id)
+    permissions = _permission_codes(db, user.id)
+    _require_access(task, user.id, permissions)
+    _ensure_task_writes_enabled(db)
+    if "tasks.assign" not in permissions or "tasks.review" not in permissions:
+        raise HTTPException(status_code=403, detail="Admin task permission required")
+    if task["status"] in ("APPROVED", "CLOSED", "REJECTED"):
+        raise HTTPException(status_code=409, detail="Finalized tasks cannot be reassigned")
+    reason = payload.reason.strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="A reassignment reason is required")
+    assignee = db.execute(
+        text("SELECT id FROM public.users WHERE id = :uid AND is_active = TRUE"),
+        {"uid": payload.assigned_to_user_id},
+    ).scalar_one_or_none()
+    if assignee is None:
+        raise HTTPException(status_code=422, detail="New assignee does not exist or is inactive")
+    old_assignee = task["assigned_to_user_id"]
+    if str(old_assignee) == str(payload.assigned_to_user_id):
+        raise HTTPException(status_code=409, detail="Task is already assigned to this user")
+    try:
+        updated = db.execute(
+            text("""
+                UPDATE public.work_tasks
+                SET assigned_to_user_id = :new_assignee,
+                    assigned_by_user_id = :actor_id,
+                    updated_at = now(),
+                    row_version = row_version + 1
+                WHERE id = :task_id AND row_version = :row_version
+                RETURNING id, task_number, status, assigned_to_user_id,
+                          assigned_by_user_id, row_version, updated_at
+            """),
+            {
+                "new_assignee": payload.assigned_to_user_id,
+                "actor_id": user.id,
+                "task_id": task_id,
+                "row_version": task["row_version"],
+            },
+        ).mappings().first()
+        if updated is None:
+            raise HTTPException(status_code=409, detail="Task changed concurrently; reload and retry")
+        import json
+        db.execute(
+            text("""
+                INSERT INTO public.work_task_events
+                    (task_id, actor_user_id, event_type, from_status, to_status, event_details, created_at)
+                VALUES (:task_id, :actor_id, 'TASK_REASSIGNED', :status, :status,
+                        CAST(:details AS jsonb), now())
+            """),
+            {
+                "task_id": task_id,
+                "actor_id": user.id,
+                "status": task["status"],
+                "details": json.dumps({
+                    "from_user_id": str(old_assignee),
+                    "to_user_id": str(payload.assigned_to_user_id),
+                    "reason": reason,
+                }),
+            },
+        )
+        _notify_user(
+            db, old_assignee, task_id, "TASK_REASSIGNED",
+            "A task has been reassigned", f"Task #{task['task_number']} has been reassigned to another employee.",
+            f"task:{task_id}:reassigned-from:{updated['row_version']}",
+        )
+        _notify_user(
+            db, payload.assigned_to_user_id, task_id, "TASK_ASSIGNED",
+            "A task has been assigned to you", task["title"],
+            f"task:{task_id}:reassigned-to:{updated['row_version']}",
+        )
+        db.commit()
+        return dict(updated)
+    except Exception:
+        db.rollback()
+        raise
+
+
 @router.post("/{task_id}/status")
 def change_task_status(
     task_id: UUID,
