@@ -28,7 +28,7 @@ def upgrade() -> None:
                 COALESCE(d.updated_at::date, d.created_at::date, CURRENT_DATE) AS communication_date,
                 r.diary_received_date AS received_date,
                 dm.mode_name AS received_mode,
-                COALESCE(r.created_for_user_id, wt.assigned_to_user_id) AS assigned_to_user_id,
+                COALESCE(r.created_for_user_id::text, wt.assigned_to_user_id::text) AS assigned_to_user_id,
                 r.letter_reference_number,
                 f.file_number,
                 f.file_title,
