@@ -204,6 +204,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   const [noteBusy, setNoteBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [returnReason, setReturnReason] = useState('');
+  const [completionRemarks, setCompletionRemarks] = useState('');
   const [taskFiles, setTaskFiles] = useState<File[]>([]);
   const [retentionType, setRetentionType] = useState<'TEMP' | 'PERM'>('TEMP');
   const [privateNoteText, setPrivateNoteText] = useState('');
@@ -486,6 +487,10 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       toast('Enter a reason before returning or rejecting the task.', 'error');
       return;
     }
+    if (action === 'submit' && !completionRemarks.trim()) {
+      toast('Enter completion remarks before submitting the task.', 'error');
+      return;
+    }
     setActionBusy(true);
     try {
       await apiRequest<WorkTask>(`/api/tasks/${selectedTask.id}/status`, token, {
@@ -493,10 +498,12 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
         body: JSON.stringify({
           action,
           ...(['return', 'reject'].includes(action) ? { reason: returnReason.trim() } : {}),
+          ...(action === 'submit' ? { completion_remarks: completionRemarks.trim() } : {}),
         }),
       });
       toast(`Task action "${action}" completed.`, 'success');
       setReturnReason('');
+      setCompletionRemarks('');
       await refreshSelectedTask(selectedTask.id);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Task status update failed.', 'error');
@@ -782,6 +789,7 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
               <section className="panel task-detail-section">
                 <div className="panel-heading"><div><h3>Workflow actions</h3></div></div>
                 {availableActions(taskDetail ?? selectedTask).some(item => ['return', 'reject'].includes(item.action)) && <label>Reason for return / rejection <textarea value={returnReason} onChange={event => setReturnReason(event.target.value)} rows={2} maxLength={4000} placeholder="Explain what needs to be corrected before resubmission." /></label>}
+                {availableActions(taskDetail ?? selectedTask).some(item => item.action === 'submit') && <label>Completion remarks <span className="required-mark">*</span><textarea value={completionRemarks} onChange={event => setCompletionRemarks(event.target.value)} rows={3} maxLength={10000} placeholder="Describe the work completed and the outcome for the reviewer." /></label>}
                 <div className="form-actions">
                   {availableActions(taskDetail ?? selectedTask).map(item => <button key={item.action} className={`button ${item.tone === 'primary' ? 'primary' : 'secondary'}`} type="button" disabled={actionBusy} onClick={() => void changeStatus(item.action)}>{actionBusy ? 'Updating…' : item.label}</button>)}
                   {!availableActions(taskDetail ?? selectedTask).length && <span className="field-help">No further workflow action is available for this status.</span>}
