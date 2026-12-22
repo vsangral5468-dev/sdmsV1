@@ -277,11 +277,12 @@ def list_work_tasks_for_draft(
     _guard_database(db)
     _require_permission(db, user, "drafts.read")
     rows = db.execute(text("""
-        SELECT id::text AS id, task_number, title, status
-        FROM public.work_tasks
-        WHERE office_file_id::text=:fid
-          AND (:q='' OR task_number ILIKE :pattern OR title ILIKE :pattern)
-        ORDER BY created_at DESC LIMIT :limit
+        SELECT wt.id::text AS id, wt.task_number, wt.title, wt.status
+        FROM public.work_tasks wt
+        JOIN public.document_receipts dr ON dr.id::text=wt.receipt_id::text
+        WHERE dr.office_file_id::text=:fid
+          AND (:q='' OR wt.task_number ILIKE :pattern OR wt.title ILIKE :pattern)
+        ORDER BY wt.created_at DESC LIMIT :limit
     """), {"fid": office_file_id, "q": q, "pattern": f"%{q}%", "limit": limit}).mappings().all()
     return {"items": [dict(r) for r in rows]}
 
@@ -555,8 +556,9 @@ def create_draft(
         )
     if linked_work_task_id:
         task_matches = db.execute(text("""
-            SELECT 1 FROM public.work_tasks
-            WHERE id::text=:tid AND office_file_id::text=:fid
+            SELECT 1 FROM public.work_tasks wt
+            JOIN public.document_receipts dr ON dr.id::text=wt.receipt_id::text
+            WHERE wt.id::text=:tid AND dr.office_file_id::text=:fid
         """), {"tid": linked_work_task_id, "fid": office_file_id}).scalar()
         if not task_matches:
             raise HTTPException(422, "Selected Work Task does not belong to the selected Office File.")
