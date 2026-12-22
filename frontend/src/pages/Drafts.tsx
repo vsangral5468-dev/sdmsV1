@@ -30,7 +30,7 @@ interface Draft {
   priority_name?: string;
   communication_type_name?: string;
   recipients?: DraftRecipient[];
-  versions?: { id: string; version_number: number; version_status: string; draft_content?: string | null; content_plain_text?: string | null; created_at?: string; attachments?: { id: string; document_asset_id: string; original_filename: string; mime_type?: string | null; size_bytes?: number | null; description?: string | null }[] }[];
+  versions?: { id: string; version_number: number; version_status: string; draft_content?: string | null; content_plain_text?: string | null; created_at?: string; change_summary?: string | null; attachments?: { id: string; document_asset_id: string; original_filename: string; mime_type?: string | null; size_bytes?: number | null; description?: string | null }[] }[];
   pertains_to?: { id: string; contact_name_snapshot: string; designation_snapshot?: string | null; organization_snapshot?: string | null; identity_scope: string }[];
 }
 
