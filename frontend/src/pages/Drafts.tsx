@@ -456,6 +456,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Communication Type</label>
                   <select
+                    required
                     value={communicationTypeId}
                     onChange={(e) => setCommunicationTypeId(e.target.value)}
                     className="w-full border border-gray-300 rounded px-3 py-2"
