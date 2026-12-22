@@ -320,6 +320,8 @@ def list_office_files_for_reference(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.read")
+    if not section_id:
+        raise HTTPException(422, "Select a Section before searching its Office Files.")
     pattern = f"%{q}%"
     rows = (
         db.execute(
@@ -328,11 +330,12 @@ def list_office_files_for_reference(
                ou.unit_name AS section_name
         FROM public.office_files f
         LEFT JOIN public.organization_units ou ON ou.id::text = f.section_id::text
-        WHERE (f.file_number ILIKE :p OR f.file_title ILIKE :p)
-          AND (:sid IS NULL OR f.section_id::text = :sid)
-        ORDER BY f.created_at DESC LIMIT :limit
+        WHERE f.section_id::text = :sid
+          AND (:q = '' OR f.file_number ILIKE :p OR f.file_title ILIKE :p)
+        ORDER BY f.opened_on DESC NULLS LAST, f.file_number
+        LIMIT :limit
     """),
-            {"p": pattern, "sid": section_id, "limit": limit},
+            {"q": q.strip(), "p": pattern, "sid": section_id, "limit": limit},
         )
         .mappings()
         .all()
