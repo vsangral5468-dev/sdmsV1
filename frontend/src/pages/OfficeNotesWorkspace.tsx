@@ -6,6 +6,10 @@ import { FileNotes } from "./FileNotes";
 type Section = { id: string; name: string };
 type OfficeFile = { id: string; file_number: string; file_title: string; file_status?: string };
 
+function getAccessToken(): string {
+  return localStorage.getItem("smartdms_access_token") ?? "";
+}
+
 export function OfficeNotesWorkspace({ toast }: { toast: ToastFn }) {
   const [sections, setSections] = useState<Section[]>([]);
   const [files, setFiles] = useState<OfficeFile[]>([]);
@@ -16,14 +20,12 @@ export function OfficeNotesWorkspace({ toast }: { toast: ToastFn }) {
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [error, setError] = useState("");
 
-  const token = () => localStorage.getItem("smartdms_access_token") ?? "";
-
   const loadSections = useCallback(async () => {
     setLoadingSections(true);
     setError("");
     try {
       const response = await fetch(`${API_BASE_URL}/api/office-notes/references/sections`, {
-        headers: { Authorization: `Bearer ${token()}` },
+        headers: { Authorization: `Bearer ${getAccessToken()}` },
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || "Could not load Sections.");
