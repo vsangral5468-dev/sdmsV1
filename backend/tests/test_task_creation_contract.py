@@ -123,6 +123,6 @@ def test_submit_action_accepts_completion_remarks():
     assert payload.completion_remarks == "Completed the review and attached the report."
 
 
-def test_submit_action_schema_does_not_silently_invent_completion_remarks():
-    payload = StatusChange(action="submit")
-    assert payload.completion_remarks is None
+def test_completion_remarks_are_length_limited():
+    with pytest.raises(ValidationError):
+        StatusChange(action="submit", completion_remarks="x" * 10001)
