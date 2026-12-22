@@ -500,8 +500,8 @@ def create_dispatch(
             )
 
         db.execute(
-            text("UPDATE public.drafts SET draft_status='ISSUED' WHERE id::text=:did"),
-            {"did": payload.draft_id},
+            text("UPDATE public.drafts SET draft_status='DISPATCHED', updated_at=:at WHERE id::text=:did"),
+            {"did": payload.draft_id, "at": now},
         )
         _audit(db, dispatch_id, "DRAFT_DISPATCHED", str(user.id), dict(row))
         db.commit()
