@@ -7,12 +7,11 @@ never fabricated.
 
 Dispatch numbers are configuration-driven (DISPATCH_NUMBER_PREFIX). Every
 dispatch is transactional, prevents duplicate issue of the same version, and is
-audited to workflow_events. Guarded to smartdms_rebuild.
+audited to workflow_events. Guarded to the explicitly configured, unprotected database.
 """
 
 import json
 import os
-import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -28,7 +27,6 @@ from app.database_safety import require_configured_database
 
 router = APIRouter(prefix="/api/dispatch", tags=["Dispatch"])
 
-EXPECTED_DATABASE = "smartdms_rebuild"
 
 
 class DispatchRecipient(BaseModel):
