@@ -56,6 +56,32 @@ def upgrade() -> None:
     op.add_column("dispatches", sa.Column("deleted_by_user_id", sa.Text()))
     op.create_index("ix_dispatches_register_active", "dispatches", ["is_deleted", "dispatched_at"])
 
+    op.create_table(
+        "draft_dispatch_register",
+        sa.Column("id", sa.Text(), primary_key=True, server_default=sa.text("gen_random_uuid()::text")),
+        sa.Column("draft_id", sa.Text(), nullable=False, unique=True),
+        sa.Column("dispatch_id", sa.Text()),
+        sa.Column("communication_number", sa.String(150), nullable=False),
+        sa.Column("communication_date", sa.Date(), nullable=False),
+        sa.Column("received_mode", sa.String(100)),
+        sa.Column("received_date", sa.Date()),
+        sa.Column("subject_snapshot", sa.Text()),
+        sa.Column("assigned_to_user_id", sa.Text()),
+        sa.Column("disposed_by_user_id", sa.Text()),
+        sa.Column("file_name_snapshot", sa.String(500)),
+        sa.Column("disposed_date", sa.Date()),
+        sa.Column("remarks", sa.Text()),
+        sa.Column("reference_no", sa.String(250)),
+        sa.Column("previous_reference_no", sa.String(250)),
+        sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column("deleted_at", sa.DateTime(timezone=True)),
+        sa.Column("deleted_by_user_id", sa.Text()),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    op.create_index("ix_draft_dispatch_register_active", "draft_dispatch_register", ["is_deleted", "communication_date"])
+
+
     op.execute("""
         INSERT INTO public.app_permissions (permission_code, permission_name, description, is_active)
         SELECT v.code, v.name, v.description, true
@@ -85,6 +111,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Text(), nullable=False)
     op.alter_column("drafts", "draft_nature", existing_type=sa.String(length=50), type_=sa.String(length=20), existing_nullable=False)
+    op.drop_index("ix_draft_dispatch_register_active", table_name="draft_dispatch_register")
+    op.drop_table("draft_dispatch_register")
     op.drop_index("ix_dispatches_register_active", table_name="dispatches")
     for column in ("deleted_by_user_id", "deleted_at", "is_deleted", "previous_reference_no",
                    "disposed_date", "disposed_by_user_id", "assigned_to_user_id",
