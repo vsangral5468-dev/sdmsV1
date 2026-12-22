@@ -58,6 +58,7 @@ export type DispatchRow = {
   assigned_to_name?: string | null;
   disposed_by_name?: string | null;
   disposed_date?: string | null;
+  reference_no?: string | null;
   previous_reference_no?: string | null;
   remarks?: string | null;
   communication_type_name?: string | null;
