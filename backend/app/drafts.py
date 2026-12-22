@@ -567,10 +567,10 @@ def create_draft(
     if source_receipt_id:
         receipt_matches = db.execute(text("""
             SELECT 1 FROM public.document_receipts
-            WHERE id::text=:rid
-        """), {"rid": source_receipt_id}).scalar()
+            WHERE id::text=:rid AND office_file_id::text=:fid
+        """), {"rid": source_receipt_id, "fid": office_file_id}).scalar()
         if not receipt_matches:
-            raise HTTPException(422, "Selected registered DAK was not found.")
+            raise HTTPException(422, "Selected registered DAK must belong to the selected Office File.")
     contacts = []
     if pertains_to_contact_ids:
         contacts = db.execute(text("""
