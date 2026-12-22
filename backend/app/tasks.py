@@ -1123,10 +1123,15 @@ def change_task_status(
         if payload.submission_attachment_ids:
             valid_ids = db.execute(
                 text("""
-                    SELECT id FROM public.task_attachments
-                    WHERE task_id = :task_id AND id = ANY(CAST(:attachment_ids AS uuid[]))
+                    SELECT ta.id
+                    FROM public.task_attachments ta
+                    JOIN public.central_documents cd
+                      ON cd.id::text = ta.document_asset_id::text
+                    WHERE ta.task_id = :task_id
+                      AND ta.id = ANY(CAST(:attachment_ids AS uuid[]))
+                      AND cd.uploaded_by_user_id = :actor_id
                 """),
-                {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids},
+                {"task_id": task_id, "attachment_ids": payload.submission_attachment_ids, "actor_id": user.id},
             ).scalars().all()
             if len(valid_ids) != len(payload.submission_attachment_ids):
                 raise HTTPException(status_code=422, detail="Every submitted attachment must already belong to this task")
