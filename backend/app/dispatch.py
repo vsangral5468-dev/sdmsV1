@@ -292,7 +292,7 @@ def list_correspondence_register(
     _guard_database(db)
     _require_permission(db, user, "dispatch.read")
     rows = db.execute(text("""
-        SELECT rr.id, COALESCE(dp.dispatch_number, rr.communication_number) AS dispatch_number,
+        SELECT rr.id, rr.dispatch_id, COALESCE(dp.dispatch_number, rr.communication_number) AS dispatch_number,
                COALESCE(dp.dispatch_status, 'READY_FOR_DISPATCH') AS dispatch_status,
                dp.dispatched_at, dp.dispatch_mode, dp.delivery_status,
                rr.communication_number, rr.communication_date, rr.received_mode,
