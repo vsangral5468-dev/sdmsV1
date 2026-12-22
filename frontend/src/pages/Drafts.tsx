@@ -17,6 +17,8 @@ interface Draft {
   draft_format?: string;
   draft_nature?: string;
   origin_type?: string;
+  linked_work_task_number?: string | null;
+  linked_work_task_title?: string | null;
   enable_multi_sign?: boolean;
   approval_required?: boolean;
   language_name?: string;
@@ -793,6 +795,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               <div><strong>Draft Nature:</strong> {selected.draft_nature || "—"}</div>
               <div><strong>Office File:</strong> {selected.office_file_number || "—"}</div>
               <div><strong>Registered DAK:</strong> {selected.source_diary_number || "—"}</div>
+              <div><strong>Related Work Task:</strong> {selected.linked_work_task_number ? `${selected.linked_work_task_number} — ${selected.linked_work_task_title || ""}` : "—"}</div>
               <div><strong>Section:</strong> {selected.section_name || "—"}</div>
               <div><strong>Category:</strong> {selected.category_name || "—"}</div>
               <div><strong>Subcategory:</strong> {selected.subcategory_name || "—"}</div>
