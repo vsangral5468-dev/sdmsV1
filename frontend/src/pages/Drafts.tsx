@@ -860,6 +860,25 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                   </ul>}
               </div>
             )}
+            {selected.versions && selected.versions.length > 0 && (
+              <div className="mt-4 border rounded-md p-4">
+                <h3 className="font-semibold mb-2">Version History</h3>
+                <div className="space-y-2">
+                  {selected.versions.map(version => (
+                    <div key={version.id} className="flex items-start justify-between gap-3 border-b last:border-b-0 pb-2">
+                      <div>
+                        <strong>Version {version.version_number}</strong>
+                        <div className="text-xs text-gray-500">
+                          {version.created_at ? new Date(version.created_at).toLocaleString() : ""}
+                          {version.change_summary ? ` · ${version.change_summary}` : ""}
+                        </div>
+                      </div>
+                      <span className="text-xs rounded-full bg-gray-100 px-2 py-1">{version.version_status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {selected.recipients && selected.recipients.length > 0 && (
               <div className="mt-4">
                 <h3 className="font-semibold mb-2">Recipients ({selected.recipients.length})</h3>
