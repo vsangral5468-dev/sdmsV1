@@ -7,7 +7,7 @@ import {
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
-type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string };
+type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string; office_file_number?: string | null; source_diary_number?: string | null; work_task_number?: string | null; reference_number?: string | null; draft_origin_type?: string | null };
 
 function displayDate(value?: string | null): string {
   if (!value) return "—";
@@ -44,6 +44,11 @@ export function Approvals({ toast }: { toast: ToastFn }) {
         draft_title: draft.draft_title,
         subject: draft.subject || "",
         draft_content: draft.versions?.[0]?.content_text || "",
+        office_file_number: draft.office_file_number,
+        source_diary_number: draft.source_diary_number,
+        work_task_number: draft.work_task_number,
+        reference_number: draft.reference_number,
+        draft_origin_type: draft.draft_origin_type,
       });
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not open draft.", "error");
@@ -127,6 +132,11 @@ export function Approvals({ toast }: { toast: ToastFn }) {
       <form onSubmit={saveRevision} className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
         <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Review / Edit Outgoing Draft</h2><button type="button" className="text-2xl" onClick={() => setEditing(null)}>×</button></div>
         <p className="text-sm text-gray-600">Edits are saved as a new version. The revised version must be explicitly approved.</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 rounded border bg-gray-50 p-3 text-sm">
+          <p><strong>Draft Type:</strong> {editing.draft_origin_type || "—"}</p><p><strong>Office File:</strong> {editing.office_file_number || "—"}</p>
+          <p><strong>Registered DAK:</strong> {editing.source_diary_number || "—"}</p><p><strong>Work Task:</strong> {editing.work_task_number || "—"}</p>
+          <p><strong>Reference No.:</strong> {editing.reference_number || "—"}</p>
+        </div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewTitle">Draft Title *</label><input id="reviewTitle" required maxLength={500} className="w-full border rounded px-3 py-2" value={editing.draft_title} onChange={event => setEditing(current => current ? { ...current, draft_title: event.target.value } : current)} /></div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewSubject">Subject</label><input id="reviewSubject" maxLength={500} className="w-full border rounded px-3 py-2" value={editing.subject} onChange={event => setEditing(current => current ? { ...current, subject: event.target.value } : current)} /></div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewContent">Draft Content *</label><textarea id="reviewContent" required rows={18} className="w-full border rounded px-3 py-3 font-serif leading-7" value={editing.draft_content} onChange={event => setEditing(current => current ? { ...current, draft_content: event.target.value } : current)} /></div>
