@@ -55,11 +55,20 @@ def _guard_database(db: Session) -> None:
 
 
 def _is_admin_user(db: Session, user: Any) -> bool:
-    role = db.execute(
-        text("SELECT role FROM public.users WHERE id=:uid"),
+    legacy_role = db.execute(
+        text("SELECT LOWER(role) FROM public.users WHERE id=:uid AND is_active=true"),
         {"uid": user.id},
     ).scalar()
-    return str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}
+    if str(legacy_role or "").strip() in {"admin", "system_admin", "super_admin"}:
+        return True
+    return bool(db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM public.user_roles ur
+            JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+            JOIN public.users u ON u.id=ur.user_id AND u.is_active=true
+            WHERE ur.user_id=:uid AND LOWER(r.role_code) IN ('admin','system_admin','super_admin')
+        )
+    """), {"uid": user.id}).scalar())
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
@@ -460,9 +469,14 @@ def decide_approval(
 
         if new_status:
             db.execute(
-                text("UPDATE public.drafts SET draft_status=:st WHERE id=:did"),
-                {"st": new_status, "did": approval["draft_id"]},
+                text("UPDATE public.drafts SET draft_status=:st, updated_at=:at WHERE id=:did"),
+                {"st": new_status, "at": now, "did": approval["draft_id"]},
             )
+            db.execute(text("""
+                UPDATE public.draft_versions
+                SET is_immutable=true, version_status=:version_status
+                WHERE id::text=(SELECT current_version_id::text FROM public.drafts WHERE id=:did)
+            """), {"version_status": new_status, "did": approval["draft_id"]})
 
         _audit(
             db,
