@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
-type Option = { id: string; name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; task_title?: string; status?: string };
+type Option = { id: string; name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; task_title?: string; status?: string; identity_scope?: string; designation?: string; organization?: string };
 type OriginType = "DAK_REPLY" | "FILE_CORRESPONDENCE" | "TASK_CORRESPONDENCE";
 type Draft = {
   id: string; draft_number: string; draft_title: string; subject?: string | null;
@@ -29,6 +29,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [sections, setSections] = useState<Option[]>([]);
   const [natures, setNatures] = useState<Option[]>([]);
   const [priorities, setPriorities] = useState<Option[]>([]);
+  const [pertainsToContacts, setPertainsToContacts] = useState<Option[]>([]);
+  const [selectedPertainsTo, setSelectedPertainsTo] = useState<string[]>([]);
   const [officeFiles, setOfficeFiles] = useState<Option[]>([]);
   const [receipts, setReceipts] = useState<Option[]>([]);
   const [tasks, setTasks] = useState<Option[]>([]);
@@ -72,6 +74,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       getItems("/api/drafts/masters/organization-units").then(setSections),
       getItems("/api/drafts/masters/draft-natures").then(setNatures),
       getItems("/api/drafts/masters/priority-levels").then(setPriorities),
+      getItems("/api/drafts/masters/pertains-to").then(setPertainsToContacts),
       loadDrafts(),
     ]).catch(error => toast(error instanceof Error ? error.message : "Could not load draft master data.", "error"));
   }, []);
@@ -102,7 +105,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   function resetForm() {
     setSectionId(""); setOriginType(""); setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
     setReferenceNumber(""); setDraftNature(""); setDraftTitle(""); setSubject(""); setPriorityId("");
-    setDraftContent(""); setApprovalRequired(true);
+    setDraftContent(""); setSelectedPertainsTo([]); setApprovalRequired(true);
   }
 
   async function handleCreate(event: React.FormEvent) {
@@ -119,6 +122,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     form.append("approval_required", String(approvalRequired));
     if (subject.trim()) form.append("subject", subject.trim());
     if (priorityId) form.append("priority_id", priorityId);
+    selectedPertainsTo.forEach(id => form.append("pertains_to_contact_ids", id));
     if (referenceNumber.trim()) form.append("reference_number", referenceNumber.trim());
     if (originType === "DAK_REPLY") form.append("source_receipt_id", receiptId);
     if (originType === "TASK_CORRESPONDENCE") form.append("work_task_id", workTaskId);
@@ -233,8 +237,21 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             </div>
           </div>
 
+          <div className="border-b pb-4">
+            <h3 className="font-semibold mb-2">6. Pertains To</h3>
+            <p className="text-xs text-gray-500 mb-3">Select one or more active internal or external contacts.</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto border rounded p-3">
+              {pertainsToContacts.map(contact => <label key={contact.id} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={selectedPertainsTo.includes(contact.id)} onChange={event => setSelectedPertainsTo(current => event.target.checked ? [...current, contact.id] : current.filter(id => id !== contact.id))} />
+                <span><span className="font-medium">{contact.name}</span><span className="block text-xs text-gray-500">{contact.identity_scope || "EXTERNAL"}{contact.designation ? ` · ${contact.designation}` : ""}{contact.organization ? ` · ${contact.organization}` : ""}</span></span>
+              </label>)}
+              {pertainsToContacts.length === 0 && <p className="text-sm text-gray-500">No active contacts available.</p>}
+            </div>
+            <p className="text-xs text-gray-500 mt-2">{selectedPertainsTo.length} contact(s) selected.</p>
+          </div>
+
           <div>
-            <label className="block text-sm font-semibold mb-1" htmlFor="draftContent">Draft Content *</label>
+            <label className="block text-sm font-semibold mb-1" htmlFor="draftContent">7. Draft Content *</label>
             <textarea id="draftContent" required minLength={1} rows={14} value={draftContent} onChange={event => setDraftContent(event.target.value)} className="w-full border rounded px-3 py-3 font-serif leading-7" placeholder="Write or paste the complete outgoing correspondence here…" />
           </div>
 
