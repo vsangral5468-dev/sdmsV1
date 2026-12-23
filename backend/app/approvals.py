@@ -460,15 +460,15 @@ def decide_approval(
 
         pending = db.execute(
             text(
-                "SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND approval_status='PENDING'"
+                "SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND draft_version_id=:vid AND approval_status='PENDING'"
             ),
-            {"did": approval["draft_id"]},
+            {"did": approval["draft_id"], "vid": approval["draft_version_id"]},
         ).scalar()
         rejected = db.execute(
             text(
-                "SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND approval_status='REJECTED'"
+                "SELECT COUNT(*) FROM public.draft_approvals WHERE draft_id=:did AND draft_version_id=:vid AND approval_status='REJECTED'"
             ),
-            {"did": approval["draft_id"]},
+            {"did": approval["draft_id"], "vid": approval["draft_version_id"]},
         ).scalar()
 
         new_status = None
