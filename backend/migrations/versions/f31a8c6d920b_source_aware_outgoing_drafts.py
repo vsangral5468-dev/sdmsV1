@@ -13,6 +13,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.alter_column("drafts", "draft_nature", existing_type=sa.String(length=20), type_=sa.String(length=100), existing_nullable=False)
     op.add_column("drafts", sa.Column("draft_origin_type", sa.String(length=40), nullable=True))
     op.add_column("drafts", sa.Column("work_task_id", sa.Uuid(), nullable=True))
     op.add_column("draft_versions", sa.Column("content_text", sa.Text(), nullable=True))
