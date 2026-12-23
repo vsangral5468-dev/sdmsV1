@@ -228,6 +228,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
             <input id="draftReference" value={referenceNumber} onChange={event => setReferenceNumber(event.target.value)} maxLength={250} className="w-full border rounded px-3 py-2" placeholder="Enter external or previous reference number" />
           </div>}
 
+          {sourceReady && <>
           <div className="border-b pb-4">
             <h3 className="font-semibold mb-3">5. Draft Information</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -252,7 +253,6 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
             </div>
           </div>
 
-          {sourceReady && <>
           <div className="border-b pb-4">
             <h3 className="font-semibold mb-2">6. Pertains To</h3>
             <p className="text-xs text-gray-500 mb-3">Select one or more offices, posts, internal contacts or external contacts.</p>
@@ -266,7 +266,11 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
               })}
               {pertainsToContacts.length === 0 && <p className="text-sm text-gray-500">No active offices, posts or contacts available.</p>}
             </div>
-            <p className="text-xs text-gray-500 mt-2">{selectedPertainsTo.length} contact(s) selected.</p>
+            <p className="text-xs text-gray-500 mt-2">{selectedPertainsTo.length} identity/identities selected.</p>
+            {selectedPertainsTo.length > 0 && <div className="flex flex-wrap gap-2 mt-2">{selectedPertainsTo.map(key => {
+              const item = pertainsToContacts.find(contact => `${contact.kind || "CONTACT"}:${contact.id}` === key);
+              return item ? <span key={key} className="rounded-full bg-blue-50 text-blue-800 px-3 py-1 text-xs">{item.name} ×</span> : null;
+            })}</div>}
           </div>
 
           <div>
