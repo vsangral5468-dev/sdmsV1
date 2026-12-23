@@ -221,7 +221,7 @@ export function DakRegister({ toast, initialReceiptId, onSourceOpened }: Props) 
     }
   }
 
-       async function openDetails(id: string) {
+  const openDetails = useCallback(async (id: string) => {
     console.log("🔵 [OPEN] 1. Starting openDetails for ID:", id);
     setDetailBusy(true);
     setDetails(null);
