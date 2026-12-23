@@ -225,7 +225,12 @@ export function OfficeFiles({ toast }: Props) {
     } finally { setDetailBusy(false); }
   }
 
-  useEffect(() => {\n    const fileId = new URLSearchParams(window.location.search).get("file");\n    if (fileId) void openDetails(fileId);\n  }, []);\n\n  function renderMeta(key: string, label: string) {
+  useEffect(() => {
+    const fileId = new URLSearchParams(window.location.search).get("file");
+    if (fileId) void openDetails(fileId);
+  }, []);
+
+  function renderMeta(key: string, label: string) {
     const items = masters[key] ?? [];
     return <div className="dak-field" key={key}>
       <label htmlFor={key}>{label}</label>
