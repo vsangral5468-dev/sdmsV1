@@ -22,7 +22,7 @@ const ORIGINS: { value: OriginType; label: string }[] = [
   { value: "TASK_CORRESPONDENCE", label: "Draft Related to Work Task" },
 ];
 
-export function Drafts({ toast }: { toast: ToastFn }) {
+export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?: (kind: "file" | "dak" | "task", id: string) => void }) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -293,7 +293,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <td className="px-3 py-3 font-mono whitespace-nowrap">{draft.draft_number}</td>
                 <td className="px-3 py-3">{draft.draft_title}</td><td className="px-3 py-3">{draft.subject || "—"}</td>
                 <td className="px-3 py-3">{originLabel(draft.draft_origin_type)}</td>
-                <td className="px-3 py-3">{draft.source_diary_number || draft.work_task_number || draft.office_file_number || draft.reference_number || "—"}</td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {draft.source_receipt_id && <button className="text-blue-600 hover:underline mr-2" onClick={() => onOpenSource?.("dak", draft.source_receipt_id!)}>{draft.source_diary_number || "Open DAK"}</button>}
+                  {draft.work_task_id && <button className="text-blue-600 hover:underline mr-2" onClick={() => onOpenSource?.("task", draft.work_task_id!)}>{draft.work_task_number || "Open Task"}</button>}
+                  {draft.office_file_id && <button className="text-blue-600 hover:underline" onClick={() => onOpenSource?.("file", draft.office_file_id!)}>{draft.office_file_number || "Open File"}</button>}
+                  {!draft.source_receipt_id && !draft.work_task_id && !draft.office_file_id && (draft.reference_number || "—")}
+                </td>
                 <td className="px-3 py-3">{draft.section_name || "—"}</td><td className="px-3 py-3">{draft.priority_name || "—"}</td>
                 <td className="px-3 py-3"><span className="rounded bg-gray-100 px-2 py-1 text-xs">{draft.draft_status}</span></td>
                 <td className="px-3 py-3 whitespace-nowrap">{draft.created_at ? new Date(draft.created_at).toLocaleDateString() : "—"}</td>
@@ -313,6 +318,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             <p><strong>Draft Type:</strong> {originLabel(selected.draft_origin_type)}</p><p><strong>Office File:</strong> {selected.office_file_number || "—"}</p>
             <p><strong>DAK:</strong> {selected.source_diary_number || "—"}</p><p><strong>Work Task:</strong> {selected.work_task_number || "—"}</p><p><strong>Reference:</strong> {selected.reference_number || "—"}</p>
             <p><strong>Section:</strong> {selected.section_name || "—"}</p><p><strong>Status:</strong> {selected.draft_status}</p>
+            <p><strong>Office File:</strong> {selected.office_file_id ? <button className="text-blue-600 underline" onClick={() => onOpenSource?.("file", selected.office_file_id!)}>{selected.office_file_number || "Open Office File"}</button> : "—"}</p>
+            <p><strong>Registered DAK:</strong> {selected.source_receipt_id ? <button className="text-blue-600 underline" onClick={() => onOpenSource?.("dak", selected.source_receipt_id!)}>{selected.source_diary_number || "Open DAK"}</button> : "—"}</p>
+            <p><strong>Work Task:</strong> {selected.work_task_id ? <button className="text-blue-600 underline" onClick={() => onOpenSource?.("task", selected.work_task_id!)}>{selected.work_task_number || "Open Task"}</button> : "—"}</p>
           </div>
           {selected.recipients && selected.recipients.length > 0 && <div className="mb-5"><h3 className="font-semibold mb-2">Pertains To</h3><ul className="space-y-1 text-sm">{selected.recipients.map(person => <li key={person.id}>{person.recipient_name_snapshot}{person.designation_snapshot ? ` — ${person.designation_snapshot}` : ""}</li>)}</ul></div>}
           <h3 className="font-semibold mb-2">Draft Content</h3>
