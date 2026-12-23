@@ -13,7 +13,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("draft_recipients", sa.Column("organization_unit_id", sa.Uuid(), nullable=True))
+    op.add_column("draft_recipients", sa.Column("organization_unit_id", sa.Text(), nullable=True))
     op.add_column("draft_recipients", sa.Column("organization_post_id", sa.Uuid(), nullable=True))
     op.create_index("ix_draft_recipients_organization_unit_id", "draft_recipients", ["organization_unit_id"])
     op.create_index("ix_draft_recipients_organization_post_id", "draft_recipients", ["organization_post_id"])
