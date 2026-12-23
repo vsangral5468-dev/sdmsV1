@@ -4,7 +4,7 @@ import type { ToastFn } from "../types";
 import {
   createRoute, decideApproval, getRouteSteps, listPending, listPosts,
   listRoutes, listSubmittableDrafts, submitDraft,
-  type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
+  getDraftReview, saveAdminDraftRevision,\n  type DraftReview, type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
@@ -26,7 +26,7 @@ export function Approvals({ toast }: Props) {
   const [loadingPending, setLoadingPending] = useState(false);
   const [deciding, setDeciding] = useState<{ id: string; decision: string } | null>(null);
   const [remarks, setRemarks] = useState("");
-  const [busyDecision, setBusyDecision] = useState(false);
+  const [busyDecision, setBusyDecision] = useState(false);\n  const [reviewDraft, setReviewDraft] = useState<DraftReview | null>(null);\n  const [reviewContent, setReviewContent] = useState("");\n  const [savingRevision, setSavingRevision] = useState(false);
 
   const [drafts, setDrafts] = useState<SubmittableDraft[]>([]);
   const [loadingDrafts, setLoadingDrafts] = useState(false);
@@ -89,6 +89,32 @@ export function Approvals({ toast }: Props) {
   useEffect(() => { void Promise.resolve().then(() => loadPosts()); }, [loadPosts]);
 
   const submittable = drafts.filter(d => d.draft_status === "DRAFT" || d.draft_status === "WORKING" || d.draft_status === "REJECTED");
+
+  async function openDraftReview(draftId: string) {
+    try {
+      const detail = await getDraftReview(draftId);
+      setReviewDraft(detail);
+      setReviewContent(detail.content ?? "");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Draft details could not be loaded.", "error");
+    }
+  }
+
+  async function saveRevision() {
+    if (!reviewDraft || !reviewContent.trim()) {
+      toast("Draft content cannot be empty.", "error");
+      return;
+    }
+    setSavingRevision(true);
+    try {
+      await saveAdminDraftRevision(reviewDraft.id, reviewContent);
+      toast("Admin revision saved as a new version. Review the revised content before approving.", "success");
+      await openDraftReview(reviewDraft.id);
+      await loadPending();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Revision could not be saved.", "error");
+    } finally { setSavingRevision(false); }
+  }
 
   async function confirmDecision() {
     if (!deciding) return;
@@ -180,7 +206,7 @@ export function Approvals({ toast }: Props) {
           <tbody>
             {pending.map(p => <tr key={p.id}>
               <td><strong>{p.draft_number}</strong><div className="dak-muted">{p.draft_nature}</div></td>
-              <td>{p.draft_title}</td>
+              <td>{p.draft_title}<div><button className="dak-link" onClick={() => void openDraftReview(p.draft_id)}>View / Edit Draft</button></div></td>
               <td>{p.approval_sequence}</td>
               <td>{p.approver_post_name || "—"}</td>
               <td>{displayDate(p.assigned_at)}</td>
@@ -213,6 +239,23 @@ export function Approvals({ toast }: Props) {
         </table></div>}
     </section>}
 
+    {reviewDraft && tab === "queue" && <section className="dak-panel">
+      <div className="dak-panel-head"><div><h2>Review {reviewDraft.draft_number}</h2><p>{reviewDraft.draft_title} · {reviewDraft.draft_status}</p></div><button className="dak-btn" onClick={() => setReviewDraft(null)}>Close</button></div>
+      <div className="dak-form">
+        <div className="dak-field"><strong>Subject</strong><span>{reviewDraft.subject || "—"}</span></div>
+        <div className="dak-field"><strong>Draft Nature</strong><span>{reviewDraft.draft_nature || "—"}</span></div>
+        <div className="dak-field"><strong>Section / Priority</strong><span>{reviewDraft.section_name || "—"} / {reviewDraft.priority_name || "—"}</span></div>
+        <div className="dak-field dak-field-wide"><strong>Source references</strong>
+          <div>{reviewDraft.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(reviewDraft.office_file_id)}`}>{reviewDraft.office_file_number || "Open Office File"}</a> : "—"}
+          {reviewDraft.source_receipt_id && <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(reviewDraft.source_receipt_id)}`}>{reviewDraft.source_diary_number || "Open Registered DAK"}</a></>}
+          {reviewDraft.work_task_id && <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(reviewDraft.work_task_id)}`}>Open Work Task</a></>}
+          {reviewDraft.reference_number && <> · Reference: {reviewDraft.reference_number}</>}</div>
+        </div>
+        <div className="dak-field dak-field-wide"><strong>Pertains To</strong><div>{(reviewDraft.pertains_to || []).map(p => <span key={p.id} className="dak-chip">{p.name_snapshot}{p.designation_snapshot ? ` — ${p.designation_snapshot}` : ""}</span>)}</div></div>
+        <div className="dak-field dak-field-full"><label htmlFor="adminDraftContent">Draft Content — Admin may revise before approval</label><textarea id="adminDraftContent" rows={14} value={reviewContent} onChange={e => setReviewContent(e.target.value)} /></div>
+        <div className="dak-form-footer"><button className="dak-btn dak-btn-primary" disabled={savingRevision} onClick={() => void saveRevision()}>{savingRevision ? "Saving…" : "Save Revised Version"}</button></div>
+      </div>
+    </section>}
     {tab === "submit" && <section className="dak-panel">
       <div className="dak-panel-head">
         <div><h2>Submit a draft for approval</h2><p>DRAFT, WORKING or REJECTED drafts can be submitted. The matching route is applied automatically.</p></div>
