@@ -8,7 +8,7 @@ import {
 import { downloadOfficeDocument, isDesktopOfficeFile, openInDesktopOffice } from "../services/officeOpenApi";
 import "./dak/DakRegister.css";
 
-type Props = { toast: ToastFn };
+type Props = { toast: ToastFn; initialFileId?: string; onSourceOpened?: () => void };
 const BASE_PATTERN = /^[A-Za-z0-9_.\-/]+$/;
 const META_ENDPOINT: Record<string, string> = {
   security_classification_id: "security-classifications",
@@ -43,7 +43,7 @@ function displaySize(bytes?: number | null): string {
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export function OfficeFiles({ toast }: Props) {
+export function OfficeFiles({ toast, initialFileId, onSourceOpened }: Props) {
   const [rows, setRows] = useState<OfficeFile[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -224,6 +224,11 @@ export function OfficeFiles({ toast }: Props) {
       setError(message); toast(message, "error");
     } finally { setDetailBusy(false); }
   }
+
+  useEffect(() => {
+    if (!initialFileId) return;
+    void openDetails(initialFileId).finally(() => onSourceOpened?.());
+  }, [initialFileId, onSourceOpened]);
 
   function renderMeta(key: string, label: string) {
     const items = masters[key] ?? [];
