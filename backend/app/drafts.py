@@ -558,6 +558,14 @@ def create_draft(
             raise HTTPException(403, "Only an Admin can submit a new draft directly for Admin approval")
     if draft_origin_type not in DRAFT_ORIGIN_TYPES:
         raise HTTPException(422, f"draft_origin_type must be one of {DRAFT_ORIGIN_TYPES}")
+    if not draft_nature.strip():
+        raise HTTPException(422, "Draft Nature is required")
+    nature_exists = db.execute(
+        text("SELECT 1 FROM public.draft_natures WHERE nature_name=:nature AND is_active=true"),
+        {"nature": draft_nature.strip()},
+    ).scalar()
+    if not nature_exists:
+        raise HTTPException(422, "Select an active Draft Nature from master data")
     if not office_file_id or not section_id:
         raise HTTPException(422, "Section and Office File are required")
 
