@@ -39,6 +39,7 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".pptx", ".txt",
 DRAFT_STATUSES = {"DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "DISPATCHED"}
 DRAFT_FORMATS = {"LETTER", "MEMO", "NOTE", "ORDER", "REPORT"}
 REFERENCE_TYPES = {"DAK_RECEIPT", "OFFICE_FILE", "NONE"}
+DRAFT_ORIGIN_TYPES = {"DAK_REPLY", "FILE_CORRESPONDENCE", "TASK_CORRESPONDENCE"}
 
 
 def _guard_database(db: Session) -> None:
@@ -93,6 +94,8 @@ def _draft_view(row) -> dict:
         "subject": row.get("subject"),
         "reference_number": row.get("reference_number"),
         "reference_type": row.get("reference_type"),
+        "draft_origin_type": row.get("draft_origin_type"),
+        "work_task_id": str(row["work_task_id"]) if row.get("work_task_id") else None,
         "draft_status": row["draft_status"],
         "draft_format": row.get("draft_format"),
         "enable_multi_sign": row.get("enable_multi_sign", False),
@@ -421,7 +424,7 @@ def get_draft(
         db.execute(
             text("""
         SELECT id::text, version_number, version_status, created_at,
-               created_by_user_id, change_summary
+               created_by_user_id, change_summary, content_text
         FROM public.draft_versions
         WHERE draft_id::text = :did
         ORDER BY version_number DESC
@@ -461,14 +464,57 @@ def create_draft(
     reference_number: str | None = Form(None, max_length=250),
     enable_multi_sign: bool = Form(False),
     approval_required: bool = Form(False),
+    draft_nature: str = Form(..., min_length=1, max_length=100),
+    draft_origin_type: str = Form(...),
+    work_task_id: str | None = Form(None),
+    draft_content: str = Form(..., min_length=1),
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.create")
 
     if draft_format not in DRAFT_FORMATS:
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
-    if reference_type not in REFERENCE_TYPES:
-        raise HTTPException(422, f"reference_type must be one of {REFERENCE_TYPES}")
+    if draft_origin_type not in DRAFT_ORIGIN_TYPES:
+        raise HTTPException(422, f"draft_origin_type must be one of {DRAFT_ORIGIN_TYPES}")
+    if not office_file_id or not section_id:
+        raise HTTPException(422, "Section and Office File are required")
+
+    office_file = db.execute(
+        text("""SELECT id FROM public.office_files
+                WHERE id::text=:fid AND section_id::text=:sid"""),
+        {"fid": office_file_id, "sid": section_id},
+    ).scalar()
+    if not office_file:
+        raise HTTPException(422, "Selected Office File does not belong to the selected Section")
+
+    if draft_origin_type == "DAK_REPLY":
+        if not source_receipt_id:
+            raise HTTPException(422, "Select the registered correspondence to reply to")
+        receipt_ok = db.execute(
+            text("""SELECT id FROM public.document_receipts
+                    WHERE id::text=:rid AND office_file_id::text=:fid"""),
+            {"rid": source_receipt_id, "fid": office_file_id},
+        ).scalar()
+        if not receipt_ok:
+            raise HTTPException(422, "Selected DAK does not belong to the selected Office File")
+        reference_type = "DAK_RECEIPT"
+        work_task_id = None
+    elif draft_origin_type == "FILE_CORRESPONDENCE":
+        source_receipt_id = None
+        work_task_id = None
+        reference_type = "OFFICE_FILE"
+    else:
+        if not work_task_id:
+            raise HTTPException(422, "Select a Work Task")
+        task_ok = db.execute(
+            text("""SELECT id FROM public.work_tasks
+                    WHERE id::text=:tid AND office_file_id::text=:fid"""),
+            {"tid": work_task_id, "fid": office_file_id},
+        ).scalar()
+        if not task_ok:
+            raise HTTPException(422, "Selected Work Task does not belong to the selected Office File")
+        source_receipt_id = None
+        reference_type = "OFFICE_FILE"
 
     # Validate reference consistency
     if reference_type == "DAK_RECEIPT" and not source_receipt_id:
@@ -489,7 +535,8 @@ def create_draft(
         db.execute(
             text("""
             INSERT INTO public.drafts (
-                id, draft_number, draft_title, subject, draft_format,
+                id, draft_number, draft_title, subject, draft_format, draft_nature,
+                draft_origin_type, work_task_id,
                 section_id, category_id, subcategory_id, priority_id,
                 communication_type_id, language_id, recipient_type_id,
                 reference_type, source_receipt_id, office_file_id, reference_number,
@@ -497,7 +544,8 @@ def create_draft(
                 created_by_user_id, created_at, updated_at,
                 draft_status
             ) VALUES (
-                :id, :draft_number, :draft_title, :subject, :draft_format,
+                :id, :draft_number, :draft_title, :subject, :draft_format, :draft_nature,
+                :draft_origin_type, :work_task_id,
                 :section_id, :category_id, :subcategory_id, :priority_id,
                 :communication_type_id, :language_id, :recipient_type_id,
                 :reference_type, :source_receipt_id, :office_file_id, :reference_number,
@@ -512,6 +560,9 @@ def create_draft(
                 "draft_title": draft_title,
                 "subject": subject,
                 "draft_format": draft_format,
+                "draft_nature": draft_nature.strip(),
+                "draft_origin_type": draft_origin_type,
+                "work_task_id": work_task_id,
                 "section_id": section_id,
                 "category_id": category_id,
                 "subcategory_id": subcategory_id,
@@ -536,10 +587,10 @@ def create_draft(
         db.execute(
             text("""
             INSERT INTO public.draft_versions (
-                id, draft_id, version_number, version_status,
+                id, draft_id, version_number, version_status, content_text,
                 created_by_user_id, created_at, is_immutable
             ) VALUES (
-                :id, :draft_id, 1, 'DRAFT',
+                :id, :draft_id, 1, 'DRAFT', :content_text,
                 :user_id, :now, false
             )
         """),
@@ -547,6 +598,7 @@ def create_draft(
                 "id": version_id,
                 "draft_id": draft_id,
                 "user_id": str(user.id),
+                "content_text": draft_content.strip(),
                 "now": now,
             },
         )
