@@ -67,10 +67,7 @@ def _is_admin_user(db: Session, user: Any) -> bool:
 
 
 def _require_permission(db: Session, user: Any, permission: str) -> None:
-    role = db.execute(
-        text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}
-    ).scalar()
-    if str(role or "").lower() == "admin":
+    if _is_admin_user(db, user):
         return
     granted = set(
         db.execute(
