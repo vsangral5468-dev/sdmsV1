@@ -112,3 +112,21 @@ export function listPosts(): Promise<{ items: PostOption[]; count: number }> {
 export function listSubmittableDrafts(): Promise<{ items: SubmittableDraft[]; count: number }> {
   return request(`/api/drafts?limit=200`);
 }
+export type DraftReview = {
+  id: string; draft_number: string; draft_title: string; subject?: string | null;
+  draft_status: string; draft_origin_type?: string | null; draft_nature?: string | null;
+  content?: string; reference_number?: string | null; office_file_id?: string | null;
+  office_file_number?: string | null; source_receipt_id?: string | null;
+  source_diary_number?: string | null; work_task_id?: string | null;
+  section_name?: string | null; priority_name?: string | null;
+  pertains_to?: { id: string; name_snapshot: string; designation_snapshot?: string | null; organization_snapshot?: string | null; identity_scope: string }[];
+};
+export function getDraftReview(draftId: string): Promise<DraftReview> {
+  return request(`/api/drafts/${encodeURIComponent(draftId)}`);
+}
+export function saveAdminDraftRevision(draftId: string, content: string): Promise<{ id: string; status: string; updated: boolean }> {
+  const body = new FormData();
+  body.set("content", content);
+  body.set("change_summary", "Admin revision before approval");
+  return request(`/api/drafts/${encodeURIComponent(draftId)}/admin-edit`, { method: "PATCH", body });
+}
