@@ -489,7 +489,7 @@ def decide_approval(
                 text("""UPDATE public.draft_versions
                         SET version_status=:st, is_immutable=:immutable
                         WHERE id=(SELECT current_version_id FROM public.drafts WHERE id=:did)"""),
-                {"st": new_status, "immutable": new_status == "APPROVED", "did": approval["draft_id"]},
+                {"st": new_status, "immutable": new_status in {"APPROVED", "REJECTED"}, "did": approval["draft_id"]},
             )
 
         _audit(
