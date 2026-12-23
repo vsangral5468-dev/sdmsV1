@@ -251,10 +251,16 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
           <div className="border-b pb-4">
             <h3 className="font-semibold mb-2">6. Pertains To</h3>
-            <p className="text-xs text-gray-500 mb-3">Select one or more active internal or external contacts.</p>
+            <p className="text-xs text-gray-500 mb-3">Select one or more offices, posts, internal contacts or external contacts.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto border rounded p-3">
-              undefined
-              {pertainsToContacts.length === 0 && <p className="text-sm text-gray-500">No active contacts available.</p>}
+              {pertainsToContacts.map(contact => {
+                const key = `${contact.kind || "CONTACT"}:${contact.id}`;
+                return <label key={key} className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" checked={selectedPertainsTo.includes(key)} onChange={event => setSelectedPertainsTo(current => event.target.checked ? [...current, key] : current.filter(id => id !== key))} />
+                  <span><span className="font-medium">{contact.name}</span><span className="block text-xs text-gray-500">{contact.kind === "OFFICE" ? "Office" : contact.kind === "POST" ? "Post" : (contact.identity_scope || "EXTERNAL")}{contact.designation ? ` · ${contact.designation}` : ""}{contact.organization ? ` · ${contact.organization}` : ""}</span></span>
+                </label>;
+              })}
+              {pertainsToContacts.length === 0 && <p className="text-sm text-gray-500">No active offices, posts or contacts available.</p>}
             </div>
             <p className="text-xs text-gray-500 mt-2">{selectedPertainsTo.length} contact(s) selected.</p>
           </div>
