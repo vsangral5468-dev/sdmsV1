@@ -390,7 +390,7 @@ def decide_approval(
     _require_permission(db, user, "drafts.approve")
     approval = (
         db.execute(
-            text("SELECT * FROM public.draft_approvals WHERE id=:id"),
+            text("SELECT * FROM public.draft_approvals WHERE id=:id FOR UPDATE"),
             {"id": approval_id},
         )
         .mappings()
@@ -404,12 +404,7 @@ def decide_approval(
         )
 
     if not _is_admin_user(db, user):
-        assigned_posts = _user_post_ids(db, user.id)
-        if str(approval["approver_post_id"]) not in assigned_posts:
-            raise HTTPException(
-                status_code=403,
-                detail="This approval step is not assigned to one of your posts.",
-            )
+        raise HTTPException(status_code=403, detail="Only Admin may decide this draft approval.")
 
     earlier_pending = db.execute(
         text("""
@@ -430,6 +425,8 @@ def decide_approval(
         raise HTTPException(
             status_code=422, detail="Decision must be APPROVED or REJECTED."
         )
+    if decision == "REJECTED" and not (payload.decision_remarks or "").strip():
+        raise HTTPException(status_code=422, detail="A rejection reason is required.")
 
     now = datetime.now(UTC)
     try:
