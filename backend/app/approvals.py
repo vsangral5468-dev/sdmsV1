@@ -366,9 +366,15 @@ def list_pending(
                d.office_file_id::text AS office_file_id,
                d.source_receipt_id::text AS source_receipt_id,
                d.work_task_id::text AS work_task_id,
+               f.file_number AS office_file_number,
+               r.diary_number AS source_diary_number,
+               wt.task_number AS work_task_number,
                p.post_name AS approver_post_name
         FROM public.draft_approvals da
         JOIN public.drafts d ON d.id = da.draft_id
+        LEFT JOIN public.office_files f ON f.id::text=d.office_file_id
+        LEFT JOIN public.document_receipts r ON r.id::text=d.source_receipt_id
+        LEFT JOIN public.work_tasks wt ON wt.id=d.work_task_id
         LEFT JOIN public.organization_posts p ON p.id::text = da.approver_post_id
         WHERE da.approval_status='PENDING'
           AND (:is_admin OR da.approver_post_id = ANY(:posts))
