@@ -205,7 +205,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
             <label className="block text-sm font-medium mb-1" htmlFor="draftSection">Section *</label>
             <select id="draftSection" required value={sectionId} onChange={event => { setSectionId(event.target.value); setOfficeFileId(""); }} className="w-full border rounded px-3 py-2">
               <option value="">— Select Section —</option>
-              {sections.map(item => <option key={item.id} value={item.id}>{item.name || item.unit_name}</option>)}
+              {sections.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </div>
 
