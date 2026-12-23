@@ -116,6 +116,7 @@ def _draft_view(row) -> dict:
         "reference_type": row.get("reference_type"),
         "draft_origin_type": row.get("draft_origin_type"),
         "work_task_id": str(row["work_task_id"]) if row.get("work_task_id") else None,
+        "work_task_number": row.get("work_task_number"),
         "draft_status": row["draft_status"],
         "draft_format": row.get("draft_format"),
         "enable_multi_sign": row.get("enable_multi_sign", False),
@@ -390,6 +391,7 @@ def list_drafts(
         SELECT d.*,
                f.file_number AS office_file_number,
                r.diary_number AS source_diary_number,
+               wt.task_number AS work_task_number,
                ou.unit_name AS section_name,
                sc.category_name AS category_name,
                ss.subcategory_name AS subcategory_name,
@@ -400,6 +402,7 @@ def list_drafts(
         FROM public.drafts d
         LEFT JOIN public.office_files f ON f.id::text = d.office_file_id::text
         LEFT JOIN public.document_receipts r ON r.id::text = d.source_receipt_id::text
+        LEFT JOIN public.work_tasks wt ON wt.id::text = d.work_task_id::text
         LEFT JOIN public.organization_units ou ON ou.id::text = d.section_id::text
         LEFT JOIN public.subject_categories sc ON sc.id::text = d.category_id::text
         LEFT JOIN public.subject_subcategories ss ON ss.id::text = d.subcategory_id::text
@@ -557,7 +560,7 @@ def create_draft(
 
     office_file = db.execute(
         text("""SELECT id FROM public.office_files
-                WHERE id::text=:fid AND section_id::text=:sid"""),
+                WHERE id::text=:fid AND section_id::text=:sid AND file_status='ACTIVE'"""),
         {"fid": office_file_id, "sid": section_id},
     ).scalar()
     if not office_file:
