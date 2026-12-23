@@ -4,7 +4,7 @@ import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
 type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string; identity_type?: string };
-type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; reference_number?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; priority_id?: string; approval_required?: boolean; created_at: string };
+type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; work_task_number?: string | number; reference_number?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; priority_id?: string; approval_required?: boolean; created_at: string };
 type DraftDetail = Draft & { content?: string; pertains_to?: { id: string; name_snapshot: string; designation_snapshot?: string; organization_snapshot?: string; identity_scope: string; organization_post_id?: string; organization_unit_id?: string }[] };
 
 const ORIGINS = [
