@@ -27,7 +27,7 @@ import './styles/pages.css';
 type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null;
 
 export default function App() {
-  const [page, setPage] = useState<PageKey>('Overview');
+  const [page, setPage] = useState<PageKey>(() => {\n    const requested = new URLSearchParams(window.location.search).get('page');\n    const allowed: PageKey[] = ['Overview', 'Dak Register', 'Office Files', 'Work Tasks', 'Drafts & Notes', 'Approvals'];\n    return requested && allowed.includes(requested as PageKey) ? requested as PageKey : 'Overview';\n  });
   const [token, setToken] = useState(() => localStorage.getItem('smartdms_access_token') ?? '');
   const [user, setUser] = useState<UserInfo>({});
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
