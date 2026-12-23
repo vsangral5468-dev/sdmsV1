@@ -128,6 +128,7 @@ export type DraftReviewDetail = {
   work_task_number?: string | null;
   reference_number?: string | null;
   draft_origin_type?: string | null;
+  recipients?: { id: string; recipient_name_snapshot: string; designation_snapshot?: string | null; identity_scope?: string | null }[];
   versions?: { version_number: number; content_text?: string | null }[];
 };
 
