@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
+import { getDraftReviewDetail, reviseDraftContent } from "../services/approvalsApi";
 
 type Option = { id: string; name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; task_title?: string; status?: string; identity_scope?: string; designation?: string; organization?: string; kind?: "CONTACT" | "OFFICE" | "POST" };
 type OriginType = "DAK_REPLY" | "FILE_CORRESPONDENCE" | "TASK_CORRESPONDENCE";
@@ -28,6 +29,8 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [selected, setSelected] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState<{ id: string; draft_title: string; subject: string; draft_content: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sections, setSections] = useState<Option[]>([]);
   const [natures, setNatures] = useState<Option[]>([]);
@@ -156,6 +159,26 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
       if (!response.ok) throw new Error("Could not open draft details");
       setSelected(await response.json());
     } catch (error) { toast(error instanceof Error ? error.message : "Could not open draft.", "error"); }
+  }
+
+  async function openEditDraft(draftId: string) {
+    try {
+      const detail = await getDraftReviewDetail(draftId);
+      setEditing({ id: detail.id, draft_title: detail.draft_title, subject: detail.subject || "", draft_content: detail.versions?.[0]?.content_text || "" });
+    } catch (error) { toast(error instanceof Error ? error.message : "Could not open draft for editing.", "error"); }
+  }
+
+  async function saveEdit(event: FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    try {
+      const result = await reviseDraftContent(editing.id, editing);
+      toast(result.draft_status === "PENDING_APPROVAL" ? "Revised draft resubmitted to Admin approval." : "New draft version saved.", "success");
+      setEditing(null);
+      await loadDrafts();
+    } catch (error) { toast(error instanceof Error ? error.message : "Draft could not be saved.", "error"); }
+    finally { setSavingEdit(false); }
   }
 
   const originLabel = (value?: string | null) => ORIGINS.find(item => item.value === value)?.label || "—";
@@ -311,13 +334,24 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
                 <td className="px-3 py-3">{draft.section_name || "—"}</td><td className="px-3 py-3">{draft.priority_name || "—"}</td>
                 <td className="px-3 py-3"><span className="rounded bg-gray-100 px-2 py-1 text-xs">{draft.draft_status}</span></td>
                 <td className="px-3 py-3 whitespace-nowrap">{draft.created_at ? new Date(draft.created_at).toLocaleDateString() : "—"}</td>
-                <td className="px-3 py-3"><button onClick={() => void openDetails(draft)} className="text-blue-600 hover:underline">View</button></td>
+                <td className="px-3 py-3 whitespace-nowrap"><button onClick={() => void openDetails(draft)} className="text-blue-600 hover:underline">View</button>{["WORKING", "DRAFT", "REJECTED"].includes(draft.draft_status) && <>{" · "}<button onClick={() => void openEditDraft(draft.id)} className="text-blue-600 hover:underline">Edit</button></>}</td>
               </tr>)}
               {visibleDrafts.length === 0 && <tr><td colSpan={10} className="px-4 py-10 text-center text-gray-500">No drafts match this filter.</td></tr>}
             </tbody>
           </table>
         </div>}
       </div>
+
+      {editing && <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <form onSubmit={saveEdit} className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+          <div className="flex justify-between items-center"><h2 className="text-xl font-semibold">Edit Outgoing Draft</h2><button type="button" className="text-2xl" onClick={() => setEditing(null)}>×</button></div>
+          <p className="text-sm text-gray-600">Saving creates a new version. A rejected draft is resubmitted to Admin approval.</p>
+          <div><label className="block text-sm font-medium mb-1" htmlFor="editDraftTitle">Draft Title *</label><input id="editDraftTitle" required maxLength={500} className="w-full border rounded px-3 py-2" value={editing.draft_title} onChange={event => setEditing(current => current ? { ...current, draft_title: event.target.value } : current)} /></div>
+          <div><label className="block text-sm font-medium mb-1" htmlFor="editDraftSubject">Subject</label><input id="editDraftSubject" maxLength={500} className="w-full border rounded px-3 py-2" value={editing.subject} onChange={event => setEditing(current => current ? { ...current, subject: event.target.value } : current)} /></div>
+          <div><label className="block text-sm font-medium mb-1" htmlFor="editDraftContent">Draft Content *</label><textarea id="editDraftContent" required rows={18} className="w-full border rounded px-3 py-3 font-serif leading-7" value={editing.draft_content} onChange={event => setEditing(current => current ? { ...current, draft_content: event.target.value } : current)} /></div>
+          <div className="flex justify-end gap-2"><button type="button" className="border px-4 py-2 rounded" onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded" disabled={savingEdit || !editing.draft_content.trim()}>{savingEdit ? "Saving…" : "Save New Version"}</button></div>
+        </form>
+      </div>}
 
       {selected && <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
         <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6" onClick={event => event.stopPropagation()}>
