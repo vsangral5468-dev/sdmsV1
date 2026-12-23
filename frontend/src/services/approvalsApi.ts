@@ -112,3 +112,25 @@ export function listPosts(): Promise<{ items: PostOption[]; count: number }> {
 export function listSubmittableDrafts(): Promise<{ items: SubmittableDraft[]; count: number }> {
   return request(`/api/drafts?limit=200`);
 }
+
+export type DraftReviewDetail = {
+  id: string;
+  draft_title: string;
+  subject?: string | null;
+  versions?: { version_number: number; content_text?: string | null }[];
+};
+
+export function getDraftReviewDetail(draftId: string): Promise<DraftReviewDetail> {
+  return request(`/api/drafts/${encodeURIComponent(draftId)}`);
+}
+
+export function reviseDraftContent(
+  draftId: string,
+  payload: { draft_title: string; subject?: string; draft_content: string },
+): Promise<{ id: string; version_id: string; version_number: number; draft_status: string }> {
+  const body = new FormData();
+  body.append("draft_title", payload.draft_title);
+  body.append("subject", payload.subject || "");
+  body.append("draft_content", payload.draft_content);
+  return request(`/api/drafts/${encodeURIComponent(draftId)}/content`, { method: "PATCH", body });
+}
