@@ -436,7 +436,18 @@ def get_draft(
         .all()
     )
     data["versions"] = [dict(v) for v in versions]
-
+    current_version = db.execute(text("""
+        SELECT id::text, version_number, draft_content, content_plain_text
+        FROM public.draft_versions
+        WHERE id::text=:vid AND draft_id::text=:did
+    """), {"vid": data.get("current_version_id") or "", "did": draft_id}).mappings().first()
+    data["content"] = current_version["draft_content"] if current_version else ""
+    pertains = db.execute(text("""
+        SELECT id::text, contact_id::text, organization_unit_id::text,
+               identity_scope, name_snapshot, designation_snapshot, organization_snapshot
+        FROM public.draft_pertains_to WHERE draft_id::text=:did ORDER BY created_at
+    """), {"did": draft_id}).mappings().all()
+    data["pertains_to"] = [dict(p) for p in pertains]
     return data
 
 
