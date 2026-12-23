@@ -110,7 +110,7 @@ export function Approvals({ toast }: Props) {
         <div className="dak-field dak-field-wide"><strong>Source references</strong><div>
           {reviewDraft.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(reviewDraft.office_file_id)}`}>{reviewDraft.office_file_number || "Open Office File"}</a> : "—"}
           {reviewDraft.source_receipt_id && <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(reviewDraft.source_receipt_id)}`}>{reviewDraft.source_diary_number || "Open Registered DAK"}</a></>}
-          {reviewDraft.work_task_id && <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(reviewDraft.work_task_id)}`}>{reviewDraft.work_task_number ? `#${reviewDraft.work_task_number}` : "Open Work Task"}</a></>}
+          {reviewDraft.work_task_id && <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(reviewDraft.work_task_id)}`}>{reviewDraft.work_task_number ? `#${reviewDraft.work_task_number}` : `#TASK-${reviewDraft.work_task_id?.slice(0, 8).toUpperCase()}`}</a></>}
           {reviewDraft.reference_number && <> · Reference: {reviewDraft.reference_number}</>}
         </div></div>
         <div className="dak-field dak-field-wide"><strong>Pertains To</strong><div>{(reviewDraft.pertains_to || []).map(item=><span key={item.id} className="dak-chip">{item.name_snapshot}{item.designation_snapshot ? ` — ${item.designation_snapshot}` : ""}{item.organization_snapshot ? ` · ${item.organization_snapshot}` : ""}</span>)}</div></div>
