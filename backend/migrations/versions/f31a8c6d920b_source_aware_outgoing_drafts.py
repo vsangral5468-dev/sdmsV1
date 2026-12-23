@@ -17,7 +17,7 @@ def upgrade() -> None:
     op.add_column("drafts", sa.Column("draft_origin_type", sa.String(length=40), nullable=True))
     op.add_column("drafts", sa.Column("work_task_id", sa.Uuid(), nullable=True))
     op.add_column("draft_versions", sa.Column("content_text", sa.Text(), nullable=True))
-    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Uuid(), nullable=True)
+    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Text(), nullable=True)
     op.create_index("ix_drafts_work_task_id", "drafts", ["work_task_id"])
     op.create_foreign_key(
         "fk_drafts_work_task_id", "drafts", "work_tasks", ["work_task_id"], ["id"],
