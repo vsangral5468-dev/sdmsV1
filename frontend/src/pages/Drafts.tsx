@@ -46,7 +46,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `Request failed (${response.status})`);
     return response.json();
-  }, [token]);
+  }, [token, headers]);
 
   const loadDrafts = useCallback(async () => {
     setLoading(true);
@@ -64,7 +64,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       request("/api/drafts/masters/priority-levels"),
     ]).then(([s, n, p]) => { setSections(s.items ?? []); setNatures(n.items ?? []); setPriorities(p.items ?? []); })
       .catch(error => toast(error instanceof Error ? error.message : "Unable to load draft masters.", "error"));
-    void loadDrafts();
+    void Promise.resolve().then(() => loadDrafts());
   }, [loadDrafts, request, toast]);
 
   const chooseSection = async (id: string) => {
