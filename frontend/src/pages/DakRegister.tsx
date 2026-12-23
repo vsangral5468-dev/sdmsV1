@@ -255,7 +255,7 @@ export function DakRegister({ toast }: Props) {
     }
   }
 
-  function renderMaster(config: MasterConfig) {
+  useEffect(() => {\n    const receiptId = new URLSearchParams(window.location.search).get("receipt");\n    if (receiptId) void openDetails(receiptId);\n  }, []);\n\n  function renderMaster(config: MasterConfig) {
     const items = masters[config.key] ?? [];
     return <div className="dak-field" key={config.key}>
       <label htmlFor={config.key}>{config.label}{config.required ? " *" : ""}</label>
