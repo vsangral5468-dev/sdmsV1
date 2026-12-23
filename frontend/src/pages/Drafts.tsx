@@ -34,6 +34,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [pertainsToContacts, setPertainsToContacts] = useState<Option[]>([]);
   const [selectedPertainsTo, setSelectedPertainsTo] = useState<string[]>([]);
   const [officeFiles, setOfficeFiles] = useState<Option[]>([]);
+  const [officeFileSearch, setOfficeFileSearch] = useState("");
+  const [receiptSearch, setReceiptSearch] = useState("");
+  const [taskSearch, setTaskSearch] = useState("");
   const [receipts, setReceipts] = useState<Option[]>([]);
   const [tasks, setTasks] = useState<Option[]>([]);
   const [sectionId, setSectionId] = useState("");
@@ -83,24 +86,24 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
   useEffect(() => {
     if (!sectionId) { setOfficeFiles([]); setOfficeFileId(""); return; }
-    void getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}`)
+    void getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}&q=${encodeURIComponent(officeFileSearch)}`)
       .then(setOfficeFiles).catch(error => toast(error instanceof Error ? error.message : "Could not load Office Files.", "error"));
     setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
-  }, [sectionId]);
+  }, [sectionId, officeFileSearch]);
 
   useEffect(() => {
     if (!officeFileId || originType !== "DAK_REPLY") { setReceipts([]); setReceiptId(""); return; }
-    void getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}`)
+    void getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(receiptSearch)}`)
       .then(setReceipts).catch(error => toast(error instanceof Error ? error.message : "Could not load registered correspondence.", "error"));
     setReceiptId("");
-  }, [officeFileId, originType]);
+  }, [officeFileId, originType, receiptSearch]);
 
   useEffect(() => {
     if (!officeFileId || originType !== "TASK_CORRESPONDENCE") { setTasks([]); setWorkTaskId(""); return; }
-    void getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}`)
+    void getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(taskSearch)}`)
       .then(setTasks).catch(error => toast(error instanceof Error ? error.message : "Could not load Work Tasks.", "error"));
     setWorkTaskId("");
-  }, [officeFileId, originType]);
+  }, [officeFileId, originType, taskSearch]);
 
   const visibleDrafts = useMemo(() => statusFilter === "ALL" ? drafts : drafts.filter(d => d.draft_status === statusFilter), [drafts, statusFilter]);
 
@@ -183,6 +186,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
           {originType && <div className="border-b pb-4">
             <h3 className="font-semibold mb-3">3. Select Office File</h3>
+            <label className="block text-sm font-medium mb-1" htmlFor="draftOfficeFileSearch">Search Office Files</label>
+            <input id="draftOfficeFileSearch" value={officeFileSearch} onChange={event => setOfficeFileSearch(event.target.value)} className="w-full border rounded px-3 py-2 mb-2" placeholder="Search file number or title…" />
             <label className="block text-sm font-medium mb-1" htmlFor="draftOfficeFile">Office File *</label>
             <select id="draftOfficeFile" required value={officeFileId} onChange={event => setOfficeFileId(event.target.value)} disabled={!sectionId || officeFiles.length === 0} className="w-full border rounded px-3 py-2 disabled:bg-gray-100">
               <option value="">— Select Office File —</option>
@@ -193,6 +198,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
           {originType === "DAK_REPLY" && officeFileId && <div className="border-b pb-4">
             <h3 className="font-semibold mb-3">4. Select Registered Correspondence</h3>
+            <label className="block text-sm font-medium mb-1" htmlFor="draftDakSearch">Search Registered DAK</label>
+            <input id="draftDakSearch" value={receiptSearch} onChange={event => setReceiptSearch(event.target.value)} className="w-full border rounded px-3 py-2 mb-2" placeholder="Search diary number or subject…" />
             <label className="block text-sm font-medium mb-1" htmlFor="draftDak">Registered DAK *</label>
             <select id="draftDak" required value={receiptId} onChange={event => setReceiptId(event.target.value)} className="w-full border rounded px-3 py-2">
               <option value="">— Select DAK —</option>
@@ -202,6 +209,8 @@ export function Drafts({ toast }: { toast: ToastFn }) {
 
           {originType === "TASK_CORRESPONDENCE" && officeFileId && <div className="border-b pb-4">
             <h3 className="font-semibold mb-3">4. Select Work Task</h3>
+            <label className="block text-sm font-medium mb-1" htmlFor="draftTaskSearch">Search Work Tasks</label>
+            <input id="draftTaskSearch" value={taskSearch} onChange={event => setTaskSearch(event.target.value)} className="w-full border rounded px-3 py-2 mb-2" placeholder="Search task number or title…" />
             <label className="block text-sm font-medium mb-1" htmlFor="draftTask">Work Task *</label>
             <select id="draftTask" required value={workTaskId} onChange={event => setWorkTaskId(event.target.value)} className="w-full border rounded px-3 py-2">
               <option value="">— Select Work Task —</option>
