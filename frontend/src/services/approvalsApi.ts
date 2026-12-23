@@ -117,7 +117,7 @@ export type DraftReview = {
   draft_status: string; draft_origin_type?: string | null; draft_nature?: string | null;
   content?: string; reference_number?: string | null; office_file_id?: string | null;
   office_file_number?: string | null; source_receipt_id?: string | null;
-  source_diary_number?: string | null; work_task_id?: string | null;
+  source_diary_number?: string | null; work_task_id?: string | null; work_task_number?: string | number | null; work_task_title?: string | null;
   section_name?: string | null; priority_name?: string | null;
   pertains_to?: { id: string; name_snapshot: string; designation_snapshot?: string | null; organization_snapshot?: string | null; identity_scope: string }[];
 };
