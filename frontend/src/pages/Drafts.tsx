@@ -4,7 +4,7 @@ import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
 type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string; identity_type?: string };
-type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; reference_number?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; priority_id?: string; created_at: string };
+type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; reference_number?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; priority_id?: string; approval_required?: boolean; created_at: string };
 type DraftDetail = Draft & { content?: string; pertains_to?: { id: string; name_snapshot: string; designation_snapshot?: string; organization_snapshot?: string; identity_scope: string }[] };
 
 const ORIGINS = [
@@ -113,6 +113,20 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       setEditPriority(response.priority_id ?? "");
       setEditContent(response.content ?? "");
     } catch (error) { toast(error instanceof Error ? error.message : "Draft details could not be loaded.", "error"); }
+  };
+
+  const submitForApproval = async (draftId: string) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/approvals/drafts/${encodeURIComponent(draftId)}/submit`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Draft could not be submitted.");
+      toast("Draft submitted to Admin Approval.", "success");
+      await loadDrafts(); await openDraft(draftId, false);
+    } catch (error) { toast(error instanceof Error ? error.message : "Draft could not be submitted.", "error"); }
+    finally { setLoading(false); }
   };
 
   const saveDraftEdit = async () => {
@@ -272,7 +286,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           <p><b>Source:</b> {selectedDraft.office_file_number || "—"} {selectedDraft.source_diary_number || ""} {selectedDraft.reference_number || ""}</p>
           <p><b>Pertains To:</b> {(selectedDraft.pertains_to || []).map(p=>p.name_snapshot).join(", ") || "—"}</p>
           <pre style={{whiteSpace:"pre-wrap",fontFamily:"inherit"}}>{selectedDraft.content || "No content saved."}</pre>
-          {(selectedDraft.draft_status==="DRAFT" || selectedDraft.draft_status==="WORKING" || selectedDraft.draft_status==="REJECTED") && <button className="button primary" onClick={()=>setEditingDraft(true)}>Edit Draft</button>}
+          {(selectedDraft.draft_status==="DRAFT" || selectedDraft.draft_status==="WORKING" || selectedDraft.draft_status==="REJECTED") && <button className="button secondary" onClick={()=>setEditingDraft(true)}>Edit Draft</button>} {selectedDraft.draft_status==="DRAFT" && selectedDraft.approval_required && <button className="button primary" disabled={loading} onClick={()=>void submitForApproval(selectedDraft.id)}>Submit for Admin Approval</button>}
         </>}
       </section>}
       <section className="panel" style={{ marginTop: 22 }}>
