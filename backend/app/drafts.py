@@ -485,7 +485,7 @@ def create_draft(
         raise HTTPException(422, "Draft Nature is required.")
     if not content.strip():
         raise HTTPException(422, "Draft Content is required.")
-    if draft_origin_type not in {"DAK_REPLY", "NEW_CORRESPONDENCE", "TASK_RELATED", "OTHER_FILE_RELATED"}:
+    if draft_origin_type not in {"DAK_REPLY", "NEW_CORRESPONDENCE", "TASK_RELATED"}:
         raise HTTPException(422, "Invalid Drafting Type.")
     if draft_origin_type == "DAK_REPLY":
         valid_receipt = db.execute(text("SELECT 1 FROM public.document_receipts WHERE id::text=:rid AND office_file_id::text=:fid"), {"rid": source_receipt_id or "", "fid": office_file_id}).scalar()
@@ -494,7 +494,7 @@ def create_draft(
     if draft_origin_type == "TASK_RELATED":
         valid_task = db.execute(text("SELECT 1 FROM public.work_tasks WHERE id::text=:tid AND office_file_id::text=:fid"), {"tid": work_task_id or "", "fid": office_file_id}).scalar()
         if not valid_task:
-            raise HTTPException(422, "Select an approved Work Task belonging to this Office File.")
+            raise HTTPException(422, "Select a Work Task belonging to this Office File.")
     if draft_origin_type != "DAK_REPLY":
         source_receipt_id = None
     # Validate reference consistency
@@ -782,7 +782,7 @@ def list_draft_work_tasks(
     rows = db.execute(text("""
         SELECT id::text AS id, task_number, title, status, office_file_id::text AS office_file_id
         FROM public.work_tasks
-        WHERE office_file_id::text=:file_id AND upper(status)='APPROVED'
+        WHERE office_file_id::text=:file_id
         ORDER BY created_at DESC LIMIT :limit
     """), {"file_id": office_file_id, "limit": limit}).mappings().all()
     return {"items": [dict(r) for r in rows], "count": len(rows)}
