@@ -7,7 +7,7 @@ import {
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
-type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string; office_file_number?: string | null; source_diary_number?: string | null; work_task_number?: string | null; reference_number?: string | null; draft_origin_type?: string | null };
+type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string; office_file_id?: string | null; source_receipt_id?: string | null; work_task_id?: string | null; office_file_number?: string | null; source_diary_number?: string | null; work_task_number?: string | null; reference_number?: string | null; draft_origin_type?: string | null };
 
 function displayDate(value?: string | null): string {
   if (!value) return "—";
@@ -15,7 +15,7 @@ function displayDate(value?: string | null): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
-export function Approvals({ toast }: { toast: ToastFn }) {
+export function Approvals({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?: (kind: "file" | "dak" | "task", id: string) => void }) {
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const [loading, setLoading] = useState(false);
   const [decision, setDecision] = useState<{ id: string; value: "APPROVED" | "REJECTED" } | null>(null);
@@ -44,6 +44,9 @@ export function Approvals({ toast }: { toast: ToastFn }) {
         draft_title: draft.draft_title,
         subject: draft.subject || "",
         draft_content: draft.versions?.[0]?.content_text || "",
+        office_file_id: draft.office_file_id,
+        source_receipt_id: draft.source_receipt_id,
+        work_task_id: draft.work_task_id,
         office_file_number: draft.office_file_number,
         source_diary_number: draft.source_diary_number,
         work_task_number: draft.work_task_number,
@@ -96,12 +99,17 @@ export function Approvals({ toast }: { toast: ToastFn }) {
       {loading ? <div className="dak-empty">Loading approval queue…</div> :
         pending.length === 0 ? <div className="dak-empty">No outgoing drafts are waiting for Admin approval.</div> :
         <div className="dak-table-wrap"><table className="dak-table">
-          <thead><tr><th>DRAFT NUMBER</th><th>TITLE</th><th>DRAFT NATURE</th><th>SUBMITTED</th><th>ACTION</th></tr></thead>
+          <thead><tr><th>DRAFT NUMBER</th><th>TITLE</th><th>DRAFT NATURE</th><th>SOURCE</th><th>SUBMITTED</th><th>ACTION</th></tr></thead>
           <tbody>
             {pending.map(item => <tr key={item.id}>
               <td><strong>{item.draft_number}</strong></td>
               <td>{item.draft_title}</td>
               <td>{item.draft_nature || "—"}</td>
+              <td className="whitespace-nowrap">
+                {item.source_receipt_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("dak", item.source_receipt_id!)}>Open DAK</button>}
+                {item.work_task_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("task", item.work_task_id!)}>Open Task</button>}
+                {item.office_file_id && <button className="dak-link" onClick={() => onOpenSource?.("file", item.office_file_id!)}>Open File</button>}
+              </td>
               <td>{displayDate(item.assigned_at)}</td>
               <td className="whitespace-nowrap">
                 <button className="dak-link" onClick={() => void openDraft(item.draft_id)}>Review / Edit</button>
@@ -133,8 +141,8 @@ export function Approvals({ toast }: { toast: ToastFn }) {
         <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Review / Edit Outgoing Draft</h2><button type="button" className="text-2xl" onClick={() => setEditing(null)}>×</button></div>
         <p className="text-sm text-gray-600">Edits are saved as a new version. The revised version must be explicitly approved.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 rounded border bg-gray-50 p-3 text-sm">
-          <p><strong>Draft Type:</strong> {editing.draft_origin_type || "—"}</p><p><strong>Office File:</strong> {editing.office_file_number || "—"}</p>
-          <p><strong>Registered DAK:</strong> {editing.source_diary_number || "—"}</p><p><strong>Work Task:</strong> {editing.work_task_number || "—"}</p>
+          <p><strong>Draft Type:</strong> {editing.draft_origin_type || "—"}</p><p><strong>Office File:</strong> {editing.office_file_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("file", editing.office_file_id!)}>{editing.office_file_number || "Open Office File"}</button> : "—"}</p>
+          <p><strong>Registered DAK:</strong> {editing.source_receipt_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("dak", editing.source_receipt_id!)}>{editing.source_diary_number || "Open DAK"}</button> : "—"}</p><p><strong>Work Task:</strong> {editing.work_task_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("task", editing.work_task_id!)}>{editing.work_task_number || "Open Task"}</button> : "—"}</p>
           <p><strong>Reference No.:</strong> {editing.reference_number || "—"}</p>
         </div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewTitle">Draft Title *</label><input id="reviewTitle" required maxLength={500} className="w-full border rounded px-3 py-2" value={editing.draft_title} onChange={event => setEditing(current => current ? { ...current, draft_title: event.target.value } : current)} /></div>
