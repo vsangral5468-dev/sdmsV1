@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
@@ -59,14 +59,14 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
   const token = () => localStorage.getItem("smartdms_access_token") || "";
   const authHeaders = () => ({ Authorization: `Bearer ${token()}` });
 
-  async function getItems(path: string): Promise<Option[]> {
+  const getItems = useCallback(async (path: string): Promise<Option[]> => {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
     if (!response.ok) throw new Error(`Could not load ${path}`);
     const body = await response.json();
     return body.items || [];
-  }
+  }, []);
 
-  async function loadDrafts() {
+  const loadDrafts = useCallback(async () => {
     setLoading(true);
     try {
       const response = await fetch(`${API_BASE_URL}/api/drafts?limit=300`, { headers: authHeaders() });
@@ -76,7 +76,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not load drafts.", "error");
     } finally { setLoading(false); }
-  }
+  }, [toast]);
 
   // Load master data and drafts after the initial render.
   useEffect(() => {
@@ -87,7 +87,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
       getItems("/api/drafts/masters/pertains-to").then(setPertainsToContacts),
       Promise.resolve().then(loadDrafts),
     ]).catch(error => toast(error instanceof Error ? error.message : "Could not load draft master data.", "error"));
-  }, []);
+  }, [getItems, loadDrafts, toast]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -96,7 +96,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
       return getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}&q=${encodeURIComponent(officeFileSearch)}`)
         .then(setOfficeFiles).catch(error => toast(error instanceof Error ? error.message : "Could not load Office Files.", "error"));
     });
-  }, [sectionId, officeFileSearch]);
+  }, [getItems, sectionId, officeFileSearch, toast]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -105,7 +105,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
       return getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(receiptSearch)}`)
         .then(setReceipts).catch(error => toast(error instanceof Error ? error.message : "Could not load registered correspondence.", "error"));
     });
-  }, [officeFileId, originType, receiptSearch]);
+  }, [getItems, officeFileId, originType, receiptSearch, toast]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -114,7 +114,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
       return getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(taskSearch)}`)
         .then(setTasks).catch(error => toast(error instanceof Error ? error.message : "Could not load Work Tasks.", "error"));
     });
-  }, [officeFileId, originType, taskSearch]);
+  }, [getItems, officeFileId, originType, taskSearch, toast]);
 
   const visibleDrafts = useMemo(() => statusFilter === "ALL" ? drafts : drafts.filter(d => d.draft_status === statusFilter), [drafts, statusFilter]);
   const sourceReady = Boolean(sectionId && originType && officeFileId &&
