@@ -25,6 +25,9 @@ export type PendingApproval = {
   draft_title: string;
   draft_nature: string;
   draft_status: string;
+  office_file_id?: string | null;
+  source_receipt_id?: string | null;
+  work_task_id?: string | null;
   approver_post_name: string | null;
 };
 
@@ -117,6 +120,9 @@ export type DraftReviewDetail = {
   id: string;
   draft_title: string;
   subject?: string | null;
+  office_file_id?: string | null;
+  source_receipt_id?: string | null;
+  work_task_id?: string | null;
   office_file_number?: string | null;
   source_diary_number?: string | null;
   work_task_number?: string | null;
