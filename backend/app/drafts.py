@@ -786,6 +786,11 @@ def revise_draft_content(
     ).scalar()
     version_id = str(uuid4())
     try:
+        if draft.get("current_version_id"):
+            db.execute(
+                text("UPDATE public.draft_versions SET is_immutable=true WHERE id=:vid"),
+                {"vid": draft["current_version_id"]},
+            )
         db.execute(
             text("""
                 INSERT INTO public.draft_versions
