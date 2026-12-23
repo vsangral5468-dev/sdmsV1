@@ -22,6 +22,8 @@ export function Approvals({ toast }: Props) {
   const [busyDecision, setBusyDecision] = useState(false);
   const [reviewDraft, setReviewDraft] = useState<DraftReview | null>(null);
   const [reviewContent, setReviewContent] = useState("");
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewSubject, setReviewSubject] = useState("");
   const [savingRevision, setSavingRevision] = useState(false);
 
   const loadPending = useCallback(async () => {
@@ -41,6 +43,8 @@ export function Approvals({ toast }: Props) {
       const detail = await getDraftReview(draftId);
       setReviewDraft(detail);
       setReviewContent(detail.content ?? "");
+      setReviewTitle(detail.draft_title ?? "");
+      setReviewSubject(detail.subject ?? "");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Draft details could not be loaded.", "error");
     }
@@ -53,7 +57,7 @@ export function Approvals({ toast }: Props) {
     }
     setSavingRevision(true);
     try {
-      await saveAdminDraftRevision(reviewDraft.id, reviewContent);
+      await saveAdminDraftRevision(reviewDraft.id, { content: reviewContent, draft_title: reviewTitle, subject: reviewSubject, priority_id: reviewDraft.priority_id });
       await openDraftReview(reviewDraft.id);
       await loadPending();
       toast("Revised version saved. Approval remains pending for this version.", "success");
@@ -104,7 +108,8 @@ export function Approvals({ toast }: Props) {
     {reviewDraft && <section className="dak-panel">
       <div className="dak-panel-head"><div><h2>Review {reviewDraft.draft_number}</h2><p>{reviewDraft.draft_title} · {reviewDraft.draft_status}</p></div><button className="dak-btn" onClick={()=>setReviewDraft(null)}>Close</button></div>
       <div className="dak-form">
-        <div className="dak-field"><strong>Subject</strong><span>{reviewDraft.subject || "—"}</span></div>
+        <div className="dak-field dak-field-wide"><label htmlFor="adminDraftTitle">Draft Title *</label><input id="adminDraftTitle" value={reviewTitle} onChange={e=>setReviewTitle(e.target.value)} /></div>
+        <div className="dak-field dak-field-wide"><label htmlFor="adminDraftSubject">Subject</label><input id="adminDraftSubject" value={reviewSubject} onChange={e=>setReviewSubject(e.target.value)} /></div>
         <div className="dak-field"><strong>Draft Nature</strong><span>{reviewDraft.draft_nature || "—"}</span></div>
         <div className="dak-field"><strong>Section / Priority</strong><span>{reviewDraft.section_name || "—"} / {reviewDraft.priority_name || "—"}</span></div>
         <div className="dak-field dak-field-wide"><strong>Source references</strong><div>
