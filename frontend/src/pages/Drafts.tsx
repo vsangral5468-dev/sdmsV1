@@ -10,6 +10,8 @@ type Draft = {
   office_file_id?: string | null; office_file_number?: string | null; source_receipt_id?: string | null;
   source_diary_number?: string | null; work_task_id?: string | null; draft_nature?: string | null;
   section_name?: string | null; priority_name?: string | null; reference_number?: string | null;
+  work_task_number?: string | null;
+  recipients?: { id: string; recipient_name_snapshot: string; designation_snapshot?: string | null; recipient_role?: string | null }[];
   versions?: { id: string; version_number: number; content_text?: string | null; version_status: string }[];
 };
 
@@ -278,7 +280,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
                 <td className="px-3 py-3 font-mono whitespace-nowrap">{draft.draft_number}</td>
                 <td className="px-3 py-3">{draft.draft_title}</td><td className="px-3 py-3">{draft.subject || "—"}</td>
                 <td className="px-3 py-3">{originLabel(draft.draft_origin_type)}</td>
-                <td className="px-3 py-3">{draft.source_diary_number || draft.office_file_number || draft.reference_number || "—"}</td>
+                <td className="px-3 py-3">{draft.source_diary_number || draft.work_task_number || draft.office_file_number || draft.reference_number || "—"}</td>
                 <td className="px-3 py-3">{draft.section_name || "—"}</td><td className="px-3 py-3">{draft.priority_name || "—"}</td>
                 <td className="px-3 py-3"><span className="rounded bg-gray-100 px-2 py-1 text-xs">{draft.draft_status}</span></td>
                 <td className="px-3 py-3 whitespace-nowrap">{draft.created_at ? new Date(draft.created_at).toLocaleDateString() : "—"}</td>
@@ -296,9 +298,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mb-5">
             <p><strong>Subject:</strong> {selected.subject || "—"}</p><p><strong>Draft Nature:</strong> {selected.draft_nature || "—"}</p>
             <p><strong>Draft Type:</strong> {originLabel(selected.draft_origin_type)}</p><p><strong>Office File:</strong> {selected.office_file_number || "—"}</p>
-            <p><strong>DAK:</strong> {selected.source_diary_number || "—"}</p><p><strong>Reference:</strong> {selected.reference_number || "—"}</p>
+            <p><strong>DAK:</strong> {selected.source_diary_number || "—"}</p><p><strong>Work Task:</strong> {selected.work_task_number || "—"}</p><p><strong>Reference:</strong> {selected.reference_number || "—"}</p>
             <p><strong>Section:</strong> {selected.section_name || "—"}</p><p><strong>Status:</strong> {selected.draft_status}</p>
           </div>
+          {selected.recipients && selected.recipients.length > 0 && <div className="mb-5"><h3 className="font-semibold mb-2">Pertains To</h3><ul className="space-y-1 text-sm">{selected.recipients.map(person => <li key={person.id}>{person.recipient_name_snapshot}{person.designation_snapshot ? ` — ${person.designation_snapshot}` : ""}</li>)}</ul></div>}
           <h3 className="font-semibold mb-2">Draft Content</h3>
           <div className="whitespace-pre-wrap border rounded p-4 bg-gray-50 font-serif leading-7">{selected.versions?.[0]?.content_text || "No content available in this version."}</div>
           <p className="text-xs text-gray-500 mt-3">Version {selected.versions?.[0]?.version_number || 1}</p>
