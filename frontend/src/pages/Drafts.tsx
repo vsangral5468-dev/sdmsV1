@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
-type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string };
+type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string; identity_type?: string };
 type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; created_at: string };
 
 const ORIGINS = [
@@ -14,7 +14,6 @@ const ORIGINS = [
 
 export function Drafts({ toast }: { toast: ToastFn }) {
   const token = localStorage.getItem("smartdms_access_token") ?? "";
-  const headers = { Authorization: `Bearer ${token}` };
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [sections, setSections] = useState<Item[]>([]);
   const [files, setFiles] = useState<Item[]>([]);
@@ -43,10 +42,10 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [statusFilter, setStatusFilter] = useState("");
 
   const request = useCallback(async (path: string) => {
-    const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+    const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || `Request failed (${response.status})`);
     return response.json();
-  }, [token, headers]);
+  }, [token]);
 
   const loadDrafts = useCallback(async () => {
     setLoading(true);
@@ -116,7 +115,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     body.set("approval_required", String(approvalRequired)); body.set("enable_multi_sign", "false"); body.set("content", content);
     pertains.forEach(id => body.append("pertains_to_ids", id));
     try {
-      const response = await fetch(`${API_BASE_URL}/api/drafts`, { method: "POST", headers, body });
+      const response = await fetch(`${API_BASE_URL}/api/drafts`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.detail || `Draft creation failed (${response.status})`);
       toast(`Draft ${result.draft_number} created.`, "success");
@@ -182,19 +181,19 @@ export function Drafts({ toast }: { toast: ToastFn }) {
           </div>
 
           <div className="form-section">
-            <h3>Pertains To (Internal / External Contacts)</h3>
-            <p>Search and select multiple contacts. No keyboard shortcut is required.</p>
-            <input className="input" placeholder="Search contacts…" value={contactSearch} onChange={e => setContactSearch(e.target.value)} />
+            <h3>Pertains To (Office / Internal / External)</h3>
+            <p>Search and select multiple offices, posts and internal/external contacts. No keyboard shortcut is required.</p>
+            <input className="input" placeholder="Search offices, posts and contacts…" value={contactSearch} onChange={e => setContactSearch(e.target.value)} />
             <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 10 }}>
               {contacts.filter(c => `${c.name} ${c.designation ?? ""} ${c.organization ?? ""}`.toLowerCase().includes(contactSearch.toLowerCase())).map(c =>
                 <label key={c.id} style={{ display: "flex", gap: 10, padding: 6, alignItems: "center" }}>
                   <input type="checkbox" checked={pertains.includes(c.id)} onChange={e => setPertains(old => e.target.checked ? [...old, c.id] : old.filter(id => id !== c.id))} />
-                  <span>{c.name} {c.designation ? `— ${c.designation}` : ""} <small>({c.identity_scope ?? "EXTERNAL"}{c.organization ? ` · ${c.organization}` : ""})</small></span>
+                  <span>{c.name} {c.designation ? `— ${c.designation}` : ""} <small>({c.identity_type ?? "CONTACT"} · {c.identity_scope ?? "EXTERNAL"}{c.organization ? ` · ${c.organization}` : ""})</small></span>
                 </label>
               )}
-              {contacts.length === 0 && <p>No contacts available.</p>}
+              {contacts.length === 0 && <p>No offices, posts or contacts available.</p>}
             </div>
-            <small>{pertains.length} contact(s) selected.</small>
+            <small>{pertains.length} Pertains To identity(s) selected.</small>
           </div>
 
           <div className="form-section">
@@ -223,12 +222,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="data-table" style={{ width: "100%" }}>
-            <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th></tr></thead>
+            <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Draft Type</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody>{drafts.map(d => <tr key={d.id}>
               <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong><br />{d.subject}</td>
-              <td>{d.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(d.office_file_id)}`}>{d.office_file_number ?? "Open Office File"}</a> : "—"}{d.source_receipt_id ? <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(d.source_receipt_id)}`}>{d.source_diary_number ?? "Open DAK"}</a></> : ""}{d.work_task_id ? <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(d.work_task_id)}`}>Open Work Task</a></> : ""}</td>
-              <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td>
-            </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
+              <td>{d.draft_origin_type ?? "—"}</td><td>{d.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(d.office_file_id)}`}>{d.office_file_number ?? "Open Office File"}</a> : "—"}{d.source_receipt_id ? <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(d.source_receipt_id)}`}>{d.source_diary_number ?? "Open DAK"}</a></> : ""}{d.work_task_id ? <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(d.work_task_id)}`}>Open Work Task</a></> : ""}</td>
+              <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td><td><button className="button secondary" onClick={() => void openDraft(d.id, false)}>View</button> {(d.draft_status === "DRAFT" || d.draft_status === "WORKING" || d.draft_status === "REJECTED") && <button className="button secondary" onClick={() => void openDraft(d.id, true)}>Edit</button>}</td>
+            </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={9} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
           </table>
         </div>
       </section>
