@@ -78,40 +78,42 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     } finally { setLoading(false); }
   }
 
-  // Load stable master data once for this page session.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Load master data and drafts after the initial render.
   useEffect(() => {
     void Promise.all([
       getItems("/api/drafts/masters/organization-units").then(setSections),
       getItems("/api/drafts/masters/draft-natures").then(setNatures),
       getItems("/api/drafts/masters/priority-levels").then(setPriorities),
       getItems("/api/drafts/masters/pertains-to").then(setPertainsToContacts),
-      loadDrafts(),
+      Promise.resolve().then(loadDrafts),
     ]).catch(error => toast(error instanceof Error ? error.message : "Could not load draft master data.", "error"));
   }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!sectionId) { setOfficeFiles([]); setOfficeFileId(""); return; }
-    void getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}&q=${encodeURIComponent(officeFileSearch)}`)
-      .then(setOfficeFiles).catch(error => toast(error instanceof Error ? error.message : "Could not load Office Files.", "error"));
-    setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
+    void Promise.resolve().then(() => {
+      if (!sectionId) { setOfficeFiles([]); setOfficeFileId(""); return; }
+      setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
+      return getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}&q=${encodeURIComponent(officeFileSearch)}`)
+        .then(setOfficeFiles).catch(error => toast(error instanceof Error ? error.message : "Could not load Office Files.", "error"));
+    });
   }, [sectionId, officeFileSearch]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!officeFileId || originType !== "DAK_REPLY") { setReceipts([]); setReceiptId(""); return; }
-    void getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(receiptSearch)}`)
-      .then(setReceipts).catch(error => toast(error instanceof Error ? error.message : "Could not load registered correspondence.", "error"));
-    setReceiptId("");
+    void Promise.resolve().then(() => {
+      if (!officeFileId || originType !== "DAK_REPLY") { setReceipts([]); setReceiptId(""); return; }
+      setReceiptId("");
+      return getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(receiptSearch)}`)
+        .then(setReceipts).catch(error => toast(error instanceof Error ? error.message : "Could not load registered correspondence.", "error"));
+    });
   }, [officeFileId, originType, receiptSearch]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!officeFileId || originType !== "TASK_CORRESPONDENCE") { setTasks([]); setWorkTaskId(""); return; }
-    void getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(taskSearch)}`)
-      .then(setTasks).catch(error => toast(error instanceof Error ? error.message : "Could not load Work Tasks.", "error"));
-    setWorkTaskId("");
+    void Promise.resolve().then(() => {
+      if (!officeFileId || originType !== "TASK_CORRESPONDENCE") { setTasks([]); setWorkTaskId(""); return; }
+      setWorkTaskId("");
+      return getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(taskSearch)}`)
+        .then(setTasks).catch(error => toast(error instanceof Error ? error.message : "Could not load Work Tasks.", "error"));
+    });
   }, [officeFileId, originType, taskSearch]);
 
   const visibleDrafts = useMemo(() => statusFilter === "ALL" ? drafts : drafts.filter(d => d.draft_status === statusFilter), [drafts, statusFilter]);
