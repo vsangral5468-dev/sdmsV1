@@ -261,84 +261,38 @@ def submit_draft(
             detail=f"A draft in status {draft['draft_status']} cannot be submitted. Only DRAFT, WORKING or REJECTED drafts can be submitted.",
         )
 
-    route_name = db.execute(
-        text("""
-        SELECT route_name FROM public.approval_routes
-        WHERE (draft_nature = :nature OR draft_nature IS NULL)
-        GROUP BY route_name, draft_nature
-        ORDER BY (draft_nature IS NULL) ASC, route_name
-        LIMIT 1
-    """),
-        {"nature": draft["draft_nature"]},
-    ).scalar()
-    if not route_name:
-        raise HTTPException(
-            status_code=422,
-            detail="No approval route matches this draft's nature. Create an approval route first.",
-        )
-
-    steps = (
-        db.execute(
-            text("""
-        SELECT approver_post_id, step_number FROM public.approval_routes
-        WHERE route_name=:rn ORDER BY step_number
-    """),
-            {"rn": route_name},
-        )
-        .mappings()
-        .all()
-    )
-    if not steps:
-        raise HTTPException(
-            status_code=422, detail="The matched approval route has no steps."
-        )
-
     now = datetime.now(UTC)
     try:
-        # Clear any stale approvals from a previous rejected round.
+        # Drafts & Notes source specification uses one Admin approval, not
+        # configurable multi-post approval routes.
         db.execute(
             text("DELETE FROM public.draft_approvals WHERE draft_id=:did"),
             {"did": draft_id},
         )
-        for step in steps:
-            db.execute(
-                text("""
-                INSERT INTO public.draft_approvals
-                (draft_id, draft_version_id, approver_post_id, approval_sequence, approval_status, assigned_at)
-                VALUES (:did, :dvid, :post, :seq, 'PENDING', :at)
-            """),
-                {
-                    "did": draft_id,
-                    "dvid": draft["current_version_id"],
-                    "post": step["approver_post_id"],
-                    "seq": step["step_number"],
-                    "at": now,
-                },
-            )
         db.execute(
-            text(
-                "UPDATE public.drafts SET draft_status='PENDING_APPROVAL' WHERE id=:did"
-            ),
-            {"did": draft_id},
+            text("""
+            INSERT INTO public.draft_approvals
+            (draft_id, draft_version_id, approver_user_id, approver_post_id,
+             approval_sequence, approval_status, assigned_at)
+            VALUES (:did, :version_id, NULL, NULL, 1, 'PENDING', :at)
+        """),
+            {"did": draft_id, "version_id": draft["current_version_id"], "at": now},
+        )
+        db.execute(
+            text("UPDATE public.drafts SET draft_status='PENDING_APPROVAL', updated_at=:at WHERE id=:did"),
+            {"did": draft_id, "at": now},
         )
         _audit(
-            db,
-            draft_id,
-            "DRAFT_SUBMITTED_FOR_APPROVAL",
-            str(user.id),
-            {"route": route_name, "steps": len(steps)},
+            db, draft_id, "DRAFT_SUBMITTED_FOR_ADMIN_APPROVAL", str(user.id),
+            {"route": "ADMIN", "steps": 1},
         )
         db.commit()
-        return {"status": "submitted", "route": route_name, "steps": len(steps)}
-    except HTTPException:
-        db.rollback()
-        raise
+        return {"status": "submitted", "route": "Admin Approval", "steps": 1}
     except Exception:
         db.rollback()
         raise HTTPException(
-            status_code=422, detail="Draft could not be submitted for approval."
+            status_code=422, detail="Draft could not be submitted for Admin approval."
         )
-
 
 # ---------- View approvals for a draft ----------
 @router.get("/drafts/{draft_id}")
