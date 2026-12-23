@@ -384,6 +384,8 @@ def decide_approval(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.approve")
+    if not _is_admin_user(db, user):
+        raise HTTPException(status_code=403, detail="Only an Admin can decide outgoing draft approvals.")
     approval = (
         db.execute(
             text("SELECT * FROM public.draft_approvals WHERE id=:id"),
@@ -423,9 +425,9 @@ def decide_approval(
 
     decision = payload.decision.strip().upper()
     if decision not in ("APPROVED", "REJECTED"):
-        raise HTTPException(
-            status_code=422, detail="Decision must be APPROVED or REJECTED."
-        )
+        raise HTTPException(status_code=422, detail="Decision must be APPROVED or REJECTED.")
+    if decision == "REJECTED" and not (payload.decision_remarks or "").strip():
+        raise HTTPException(status_code=422, detail="A reason is required when rejecting a draft.")
 
     now = datetime.now(UTC)
     try:
@@ -465,8 +467,14 @@ def decide_approval(
 
         if new_status:
             db.execute(
-                text("UPDATE public.drafts SET draft_status=:st WHERE id=:did"),
-                {"st": new_status, "did": approval["draft_id"]},
+                text("UPDATE public.drafts SET draft_status=:st, updated_at=:at WHERE id=:did"),
+                {"st": new_status, "at": now, "did": approval["draft_id"]},
+            )
+            db.execute(
+                text("""UPDATE public.draft_versions
+                        SET version_status=:st, is_immutable=:immutable
+                        WHERE id=(SELECT current_version_id FROM public.drafts WHERE id=:did)"""),
+                {"st": new_status, "immutable": new_status == "APPROVED", "did": approval["draft_id"]},
             )
 
         _audit(
