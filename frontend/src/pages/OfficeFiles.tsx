@@ -230,6 +230,8 @@ export function OfficeFiles({ toast }: Props) {
   useEffect(() => {
     const fileId = new URLSearchParams(window.location.search).get("file");
     if (fileId) void openDetails(fileId);
+  // openDetails is intentionally invoked once for the initial deep link.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function renderMeta(key: string, label: string) {
