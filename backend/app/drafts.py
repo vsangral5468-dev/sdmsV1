@@ -822,14 +822,31 @@ def admin_edit_pending_draft(
         raise HTTPException(404, "Draft not found.")
     if draft["draft_status"] != "PENDING_APPROVAL":
         raise HTTPException(409, "Only a draft awaiting Admin approval can be edited.")
+    latest_version = db.execute(text("""
+        SELECT COALESCE(MAX(version_number), 0)
+        FROM public.draft_versions WHERE draft_id::text=:did
+    """), {"did": draft_id}).scalar() or 0
+    new_version_id = str(uuid4())
+    now = datetime.now(UTC)
     db.execute(text("""
-        UPDATE public.draft_versions
-        SET draft_content=:content, content_plain_text=:content,
-            change_summary=:summary, created_by_user_id=:uid, created_at=:now
-        WHERE id::text=:version_id AND is_immutable=false
-    """), {"content": content, "summary": change_summary, "uid": str(user.id),
-           "now": datetime.now(UTC), "version_id": draft["current_version_id"]})
-    db.execute(text("UPDATE public.drafts SET updated_at=:now WHERE id=:id"),
-               {"now": datetime.now(UTC), "id": draft_id})
+        INSERT INTO public.draft_versions
+        (id, draft_id, version_number, draft_content, content_plain_text,
+         version_status, created_by_user_id, created_at, is_immutable, change_summary)
+        VALUES (:id, :did, :number, :content, :content, 'DRAFT',
+                :uid, :now, false, :summary)
+    """), {"id": new_version_id, "did": draft_id, "number": int(latest_version) + 1,
+           "content": content, "uid": str(user.id), "now": now, "summary": change_summary})
+    db.execute(text("""
+        UPDATE public.draft_versions SET is_immutable=true
+        WHERE draft_id::text=:did AND id::text<>:new_id
+    """), {"did": draft_id, "new_id": new_version_id})
+    db.execute(text("""
+        UPDATE public.drafts SET current_version_id=:vid, updated_at=:now
+        WHERE id::text=:did
+    """), {"vid": new_version_id, "now": now, "did": draft_id})
+    db.execute(text("""
+        UPDATE public.draft_approvals SET draft_version_id=:vid
+        WHERE draft_id::text=:did AND approval_status='PENDING'
+    """), {"vid": new_version_id, "did": draft_id})
     db.commit()
     return {"id": draft_id, "status": "PENDING_APPROVAL", "updated": True}
