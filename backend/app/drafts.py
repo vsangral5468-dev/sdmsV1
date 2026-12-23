@@ -550,9 +550,6 @@ def create_draft(
 
     if draft_format not in DRAFT_FORMATS:
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
-    if approval_required:
-        if not _is_admin_user(db, user):
-            raise HTTPException(403, "Only an Admin can submit a new draft directly for Admin approval")
     if draft_origin_type not in DRAFT_ORIGIN_TYPES:
         raise HTTPException(422, f"draft_origin_type must be one of {DRAFT_ORIGIN_TYPES}")
     if not draft_nature.strip():
