@@ -78,6 +78,8 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     } finally { setLoading(false); }
   }
 
+  // Load stable master data once for this page session.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     void Promise.all([
       getItems("/api/drafts/masters/organization-units").then(setSections),
@@ -88,6 +90,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     ]).catch(error => toast(error instanceof Error ? error.message : "Could not load draft master data.", "error"));
   }, []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!sectionId) { setOfficeFiles([]); setOfficeFileId(""); return; }
     void getItems(`/api/drafts/references/office-files?section_id=${encodeURIComponent(sectionId)}&q=${encodeURIComponent(officeFileSearch)}`)
@@ -95,6 +98,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
   }, [sectionId, officeFileSearch]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!officeFileId || originType !== "DAK_REPLY") { setReceipts([]); setReceiptId(""); return; }
     void getItems(`/api/drafts/references/dak-receipts?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(receiptSearch)}`)
@@ -102,6 +106,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     setReceiptId("");
   }, [officeFileId, originType, receiptSearch]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!officeFileId || originType !== "TASK_CORRESPONDENCE") { setTasks([]); setWorkTaskId(""); return; }
     void getItems(`/api/drafts/references/work-tasks?office_file_id=${encodeURIComponent(officeFileId)}&q=${encodeURIComponent(taskSearch)}`)
