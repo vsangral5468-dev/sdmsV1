@@ -214,7 +214,7 @@ export function OfficeFiles({ toast, initialFileId, onSourceOpened }: Props) {
     }
   }
 
-  async function openDetails(id: string) {
+  const openDetails = useCallback(async (id: string) => {
     setDetailBusy(true);
     try {
       const result = await getFile(id);
@@ -223,14 +223,13 @@ export function OfficeFiles({ toast, initialFileId, onSourceOpened }: Props) {
       const message = e instanceof Error ? e.message : "Unable to load file details.";
       setError(message); toast(message, "error");
     } finally { setDetailBusy(false); }
-  }
+  }, [toast]);
 
-  // The detail opener is a local event handler; the source ID and completion callback control this one-shot effect.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Open the Office File selected by the source-link navigation request.
   useEffect(() => {
     if (!initialFileId) return;
     void openDetails(initialFileId).finally(() => onSourceOpened?.());
-  }, [initialFileId, onSourceOpened]);
+  }, [initialFileId, onSourceOpened, openDetails]);
 
   function renderMeta(key: string, label: string) {
     const items = masters[key] ?? [];
