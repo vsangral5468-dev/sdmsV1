@@ -60,35 +60,6 @@ export function DakRegister({ toast }: Props) {
   const [masterErrors, setMasterErrors] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Receipt | null>(null);
-     useEffect(() => {
-    if (selected) {
-      console.log("🟢 [RENDER] Selected is set. Forcing panel visibility and scrolling...");
-      setTimeout(() => {
-        // Find all dak-panel sections on the page
-        const panels = document.querySelectorAll('section.dak-panel');
-        console.log(`🔍 [DOM CHECK] Found ${panels.length} dak-panel elements in the actual HTML DOM.`);
-        
-        if (panels.length > 0) {
-          // Grab the last one (which is the Details panel)
-          const detailsPanel = panels[panels.length - 1] as HTMLElement;
-          
-          // 1. Force CSS Visibility (Overrides any hidden styles)
-          detailsPanel.style.display = 'block';
-          detailsPanel.style.opacity = '1';
-          detailsPanel.style.visibility = 'visible';
-          detailsPanel.style.zIndex = '9999';
-          detailsPanel.style.position = 'relative';
-          detailsPanel.style.backgroundColor = '#ffffff'; // Ensure it's not transparent
-          detailsPanel.style.border = '3px solid red'; // TEMPORARY: Bright red border so you can't miss it
-          
-          // 2. Auto-scroll the page directly to the panel
-          detailsPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-          console.error("🔴 [DOM CHECK] The panel is NOT in the DOM! Something unmounted the whole page.");
-        }
-      }, 200); // Wait 200ms for React to finish rendering
-    }
-  }, [selected]);
   const [detailBusy, setDetailBusy] = useState(false);
   const [details, setDetails] = useState<{ attachments: unknown[]; movements: unknown[] } | null>(null);
   const [officeFiles, setOfficeFiles] = useState<OfficeFileOption[]>([]);
@@ -255,6 +226,8 @@ export function DakRegister({ toast }: Props) {
     }
   }
 
+  // Open the linked DAK when navigated from a draft or approval.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const receiptId = new URLSearchParams(window.location.search).get("receipt");
     if (receiptId) void openDetails(receiptId);
