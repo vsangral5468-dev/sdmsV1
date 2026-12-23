@@ -243,6 +243,7 @@ def list_dak_receipts_for_reference(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[Any, Depends(get_current_user)],
     q: str = "",
+    office_file_id: str | None = None,
     limit: int = Query(50, ge=1, le=200),
 ):
     _guard_database(db)
@@ -254,10 +255,40 @@ def list_dak_receipts_for_reference(
         SELECT id::text AS id, diary_number, subject, sender_name_snapshot,
                diary_received_date
         FROM public.document_receipts
-        WHERE diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p
+        WHERE (diary_number ILIKE :p OR subject ILIKE :p OR sender_name_snapshot ILIKE :p)
+          AND (:fid IS NULL OR office_file_id::text = :fid)
         ORDER BY created_at DESC LIMIT :limit
     """),
-            {"p": pattern, "limit": limit},
+            {"p": pattern, "fid": office_file_id, "limit": limit},
+        )
+        .mappings()
+        .all()
+    )
+    return {"items": [dict(r) for r in rows]}
+
+
+@router.get("/references/work-tasks")
+def list_work_tasks_for_draft(
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    office_file_id: str,
+    q: str = "",
+    limit: int = Query(100, ge=1, le=300),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.read")
+    pattern = f"%{q}%"
+    rows = (
+        db.execute(
+            text("""
+            SELECT id::text AS id, task_number, task_title, status
+            FROM public.work_tasks
+            WHERE office_file_id::text=:fid
+              AND (task_number ILIKE :p OR task_title ILIKE :p)
+            ORDER BY created_at DESC
+            LIMIT :limit
+            """),
+            {"fid": office_file_id, "p": pattern, "limit": limit},
         )
         .mappings()
         .all()
