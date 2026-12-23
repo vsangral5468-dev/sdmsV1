@@ -117,6 +117,11 @@ export type DraftReviewDetail = {
   id: string;
   draft_title: string;
   subject?: string | null;
+  office_file_number?: string | null;
+  source_diary_number?: string | null;
+  work_task_number?: string | null;
+  reference_number?: string | null;
+  draft_origin_type?: string | null;
   versions?: { version_number: number; content_text?: string | null }[];
 };
 
