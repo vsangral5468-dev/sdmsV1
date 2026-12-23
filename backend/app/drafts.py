@@ -652,6 +652,79 @@ def create_draft(
         raise HTTPException(422, f"Draft could not be saved: {exc}") from exc
 
 
+@router.patch("/{draft_id}/content")
+def revise_draft_content(
+    draft_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    draft_title: str = Form(..., min_length=1, max_length=500),
+    subject: str | None = Form(None, max_length=500),
+    draft_content: str = Form(..., min_length=1),
+):
+    _guard_database(db)
+    _require_permission(db, user, "drafts.approve")
+    role = db.execute(
+        text("SELECT lower(coalesce(role, '')) FROM public.users WHERE id=:uid"),
+        {"uid": user.id},
+    ).scalar()
+    if role not in {"admin", "system_admin", "super_admin"}:
+        raise HTTPException(403, "Only an Admin can revise a draft during review")
+
+    draft = db.execute(
+        text("SELECT * FROM public.drafts WHERE id::text=:id FOR UPDATE"),
+        {"id": draft_id},
+    ).mappings().first()
+    if not draft:
+        raise HTTPException(404, "Draft not found")
+    if draft["draft_status"] not in {"PENDING_APPROVAL", "REJECTED", "DRAFT", "WORKING"}:
+        raise HTTPException(409, "This draft can no longer be edited")
+
+    now = datetime.now(UTC)
+    next_version = db.execute(
+        text("SELECT COALESCE(MAX(version_number), 0) + 1 FROM public.draft_versions WHERE draft_id=:did"),
+        {"did": draft_id},
+    ).scalar()
+    version_id = str(uuid4())
+    try:
+        db.execute(
+            text("""
+                INSERT INTO public.draft_versions
+                    (id, draft_id, version_number, version_status, content_text,
+                     created_by_user_id, created_at, is_immutable, change_summary)
+                VALUES
+                    (:id, :did, :version, 'DRAFT', :content, :uid, :at, false, 'Admin revision')
+            """),
+            {"id": version_id, "did": draft_id, "version": next_version,
+             "content": draft_content.strip(), "uid": str(user.id), "at": now},
+        )
+        new_status = "PENDING_APPROVAL" if draft["draft_status"] == "PENDING_APPROVAL" else "DRAFT"
+        db.execute(
+            text("""
+                UPDATE public.drafts
+                SET draft_title=:title, subject=:subject, current_version_id=:vid,
+                    draft_status=:status, updated_at=:at
+                WHERE id=:did
+            """),
+            {"title": draft_title.strip(), "subject": subject, "vid": version_id,
+             "status": new_status, "at": now, "did": draft_id},
+        )
+        if new_status == "PENDING_APPROVAL":
+            db.execute(
+                text("""
+                    UPDATE public.draft_approvals
+                    SET draft_version_id=:vid
+                    WHERE draft_id=:did AND approval_status='PENDING'
+                """),
+                {"vid": version_id, "did": draft_id},
+            )
+        db.commit()
+        return {"id": draft_id, "version_id": version_id, "version_number": next_version,
+                "draft_status": new_status}
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(422, f"Draft revision could not be saved: {exc}") from exc
+
+
 # ==============================================================================
 # UPDATE STATUS
 # ==============================================================================
