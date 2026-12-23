@@ -225,23 +225,29 @@ def draft_masters(
         return {"items": [dict(r) for r in rows]}
 
     if master_name == "pertains-to":
-        rows = (
-            db.execute(
-                text("""
-                    SELECT id::text AS id, contact_name AS name,
-                           COALESCE(identity_scope, 'EXTERNAL') AS identity_scope,
-                           COALESCE(designation, contact_rank) AS designation,
-                           COALESCE(organization, organization_name) AS organization
-                    FROM public.contacts
-                    WHERE is_active=true
-                    ORDER BY contact_name
-                    LIMIT :limit
-                """),
-                {"limit": limit},
-            )
-            .mappings()
-            .all()
-        )
+        rows = db.execute(
+            text("""
+                SELECT id::text AS id, contact_name AS name, 'CONTACT' AS kind,
+                       COALESCE(identity_scope, 'EXTERNAL') AS identity_scope,
+                       COALESCE(designation, contact_rank) AS designation,
+                       COALESCE(organization, organization_name) AS organization
+                FROM public.contacts
+                WHERE is_active=true
+                UNION ALL
+                SELECT id::text AS id, unit_name AS name, 'OFFICE' AS kind,
+                       'INTERNAL' AS identity_scope, NULL AS designation, NULL AS organization
+                FROM public.organization_units
+                WHERE is_active=true
+                UNION ALL
+                SELECT p.id::text AS id, p.post_name AS name, 'POST' AS kind,
+                       'INTERNAL' AS identity_scope, NULL AS designation, u.unit_name AS organization
+                FROM public.organization_posts p
+                LEFT JOIN public.organization_units u ON u.id=p.department_id
+                ORDER BY name
+                LIMIT :limit
+            """),
+            {"limit": limit},
+        ).mappings().all()
         return {"items": [dict(r) for r in rows]}
 
     # Generic master tables
@@ -480,8 +486,11 @@ def get_draft(
             text("""
         SELECT dr.id::text, dr.recipient_order, dr.recipient_name_snapshot,
                dr.designation_snapshot, dr.address_snapshot, dr.recipient_role,
+               dr.contact_id::text, dr.organization_unit_id::text, dr.organization_post_id::text,
+               COALESCE(c.identity_scope, CASE WHEN dr.organization_unit_id IS NOT NULL OR dr.organization_post_id IS NOT NULL THEN 'INTERNAL' END) AS identity_scope,
                rt.type_name AS recipient_type_name
         FROM public.draft_recipients dr
+        LEFT JOIN public.contacts c ON c.id::text=dr.contact_id::text
         LEFT JOIN public.recipient_types rt ON rt.id::text = dr.recipient_type_id::text
         WHERE dr.draft_id::text = :did
         ORDER BY dr.recipient_order
@@ -542,7 +551,7 @@ def create_draft(
     draft_origin_type: str = Form(...),
     work_task_id: str | None = Form(None),
     draft_content: str = Form(..., min_length=1),
-    pertains_to_contact_ids: list[str] = Form(default=[]),
+    pertains_to_items: list[str] = Form(default=[]),
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.create")
@@ -694,37 +703,61 @@ def create_draft(
             {"vid": version_id, "id": draft_id},
         )
 
-        if pertains_to_contact_ids:
-            contacts = (
-                db.execute(
-                    text("""
-                        SELECT id::text AS id, contact_name, designation, address, email, phone
-                        FROM public.contacts
-                        WHERE id::text = ANY(:ids) AND is_active=true
-                        ORDER BY contact_name
-                    """),
-                    {"ids": pertains_to_contact_ids},
-                )
-                .mappings()
-                .all()
-            )
-            if len(contacts) != len(set(pertains_to_contact_ids)):
-                raise HTTPException(422, "One or more Pertains To contacts are missing or inactive")
-            for order, contact in enumerate(contacts, start=1):
+        if pertains_to_items:
+            selected_items = list(dict.fromkeys(pertains_to_items))
+            for order, item in enumerate(selected_items, start=1):
+                try:
+                    kind, identity_id = item.split(":", 1)
+                except ValueError as exc:
+                    raise HTTPException(422, "Invalid Pertains To selection") from exc
+                recipient = None
+                identity_columns = {"contact_id": None, "organization_unit_id": None, "organization_post_id": None}
+                if kind == "CONTACT":
+                    recipient = db.execute(
+                        text("""
+                            SELECT id::text AS id, contact_name AS name, designation,
+                                   address, email, phone
+                            FROM public.contacts WHERE id::text=:id AND is_active=true
+                        """), {"id": identity_id},
+                    ).mappings().first()
+                    identity_columns["contact_id"] = identity_id
+                elif kind == "OFFICE":
+                    recipient = db.execute(
+                        text("""
+                            SELECT id::text AS id, unit_name AS name, NULL::text AS designation,
+                                   NULL::text AS address, NULL::text AS email, NULL::text AS phone
+                            FROM public.organization_units WHERE id::text=:id AND is_active=true
+                        """), {"id": identity_id},
+                    ).mappings().first()
+                    identity_columns["organization_unit_id"] = identity_id
+                elif kind == "POST":
+                    recipient = db.execute(
+                        text("""
+                            SELECT id::text AS id, post_name AS name, NULL::text AS designation,
+                                   NULL::text AS address, NULL::text AS email, NULL::text AS phone
+                            FROM public.organization_posts WHERE id::text=:id
+                        """), {"id": identity_id},
+                    ).mappings().first()
+                    identity_columns["organization_post_id"] = identity_id
+                if not recipient:
+                    raise HTTPException(422, "One or more Pertains To identities are missing or inactive")
                 db.execute(
                     text("""
                         INSERT INTO public.draft_recipients
-                            (id, draft_id, recipient_order, contact_id,
-                             recipient_name_snapshot, designation_snapshot,
+                            (id, draft_id, recipient_order, contact_id, organization_unit_id,
+                             organization_post_id, recipient_name_snapshot, designation_snapshot,
                              address_snapshot, email_snapshot, mobile_snapshot, recipient_role)
                         VALUES
-                            (:id, :did, :ord, :contact_id, :name, :designation,
-                             :address, :email, :mobile, 'TO')
+                            (:id, :did, :ord, :contact_id, :unit_id, :post_id,
+                             :name, :designation, :address, :email, :mobile, 'TO')
                     """),
                     {"id": str(uuid4()), "did": draft_id, "ord": order,
-                     "contact_id": contact["id"], "name": contact["contact_name"],
-                     "designation": contact["designation"], "address": contact["address"],
-                     "email": contact["email"], "mobile": contact["phone"]},
+                     "contact_id": identity_columns["contact_id"],
+                     "unit_id": identity_columns["organization_unit_id"],
+                     "post_id": identity_columns["organization_post_id"],
+                     "name": recipient["name"], "designation": recipient["designation"],
+                     "address": recipient["address"], "email": recipient["email"],
+                     "mobile": recipient["phone"]},
                 )
 
         if approval_required:
