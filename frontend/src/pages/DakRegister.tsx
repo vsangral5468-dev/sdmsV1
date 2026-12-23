@@ -231,8 +231,6 @@ export function DakRegister({ toast }: Props) {
   useEffect(() => {
     const receiptId = new URLSearchParams(window.location.search).get("receipt");
     if (receiptId) void openDetails(receiptId);
-  // openDetails is intentionally invoked once for the initial deep link.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function renderMaster(config: MasterConfig) {
