@@ -508,7 +508,8 @@ def get_draft(
         db.execute(
             text("""
         SELECT id::text, version_number, version_status, created_at,
-               created_by_user_id, change_summary, content_text
+               created_by_user_id, change_summary,
+               COALESCE(content_text, content_plain_text, draft_content) AS content_text
         FROM public.draft_versions
         WHERE draft_id::text = :did
         ORDER BY version_number DESC
