@@ -40,7 +40,13 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [approvalRequired, setApprovalRequired] = useState(true);
   const [contactSearch, setContactSearch] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");\n  const [selectedDraft, setSelectedDraft] = useState<DraftDetail | null>(null);\n  const [editingDraft, setEditingDraft] = useState(false);\n  const [editTitle, setEditTitle] = useState("");\n  const [editSubject, setEditSubject] = useState("");\n  const [editPriority, setEditPriority] = useState("");\n  const [editContent, setEditContent] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [selectedDraft, setSelectedDraft] = useState<DraftDetail | null>(null);
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSubject, setEditSubject] = useState("");
+  const [editPriority, setEditPriority] = useState("");
+  const [editContent, setEditContent] = useState("");
 
   const request = useCallback(async (path: string) => {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
