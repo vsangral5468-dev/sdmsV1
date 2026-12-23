@@ -255,6 +255,8 @@ export function DakRegister({ toast, initialReceiptId, onSourceOpened }: Props) 
     }
   }
 
+  // The detail opener is a local event handler; the source ID and completion callback control this one-shot effect.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!initialReceiptId) return;
     void openDetails(initialReceiptId).finally(() => onSourceOpened?.());
