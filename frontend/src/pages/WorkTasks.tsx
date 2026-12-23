@@ -403,7 +403,10 @@ export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }:
     if (!initialTaskId || loadingTasks) return;
     const match = tasks.find(task => task.id === initialTaskId);
     if (match) void openTask(match).finally(() => onSourceOpened?.());
-    else if (tasks.length === 0) onSourceOpened?.();
+    else {
+      toast("The linked Work Task is not available in your current task list.", "error");
+      onSourceOpened?.();
+    }
   }, [initialTaskId, loadingTasks, tasks, onSourceOpened]);
 
   async function refreshSelectedTask(taskId: string) {
