@@ -358,7 +358,7 @@ export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }:
     }
   }
 
-  async function openTask(task: WorkTask) {
+  const openTask = useCallback(async (task: WorkTask) => {
     setSelectedTask(task);
     setTaskDetail(null);
     setNoteText('');
@@ -395,7 +395,7 @@ export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }:
     } finally {
       setDetailLoading(false);
     }
-  }
+  }, [token, toast]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -405,7 +405,7 @@ export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }:
       toast("The linked Work Task is not available in your current task list.", "error");
       onSourceOpened?.();
     });
-  }, [initialTaskId, loadingTasks, tasks, onSourceOpened]);
+  }, [initialTaskId, loadingTasks, tasks, onSourceOpened, openTask, toast]);
 
   async function refreshSelectedTask(taskId: string) {
     const detail = await apiRequest<TaskDetail>(`/api/tasks/${taskId}`, token);
