@@ -505,6 +505,13 @@ def create_draft(
 
     if draft_format not in DRAFT_FORMATS:
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
+    if approval_required:
+        role = db.execute(
+            text("SELECT lower(coalesce(role, '')) FROM public.users WHERE id=:uid"),
+            {"uid": user.id},
+        ).scalar()
+        if role not in {"admin", "system_admin", "super_admin"}:
+            raise HTTPException(403, "Only an Admin can submit a new draft directly for Admin approval")
     if draft_origin_type not in DRAFT_ORIGIN_TYPES:
         raise HTTPException(422, f"draft_origin_type must be one of {DRAFT_ORIGIN_TYPES}")
     if not office_file_id or not section_id:
@@ -582,7 +589,7 @@ def create_draft(
                 :reference_type, :source_receipt_id, :office_file_id, :reference_number,
                 :enable_multi_sign, :approval_required,
                 :created_by_user_id, :created_at, :updated_at,
-                'DRAFT'
+                :draft_status
             )
         """),
             {
@@ -610,6 +617,7 @@ def create_draft(
                 "created_by_user_id": str(user.id),
                 "created_at": now,
                 "updated_at": now,
+                "draft_status": "PENDING_APPROVAL" if approval_required else "DRAFT",
             },
         )
 
@@ -638,9 +646,19 @@ def create_draft(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
             {"vid": version_id, "id": draft_id},
         )
+        if approval_required:
+            db.execute(
+                text("""
+                    INSERT INTO public.draft_approvals
+                        (draft_id, draft_version_id, approver_post_id, approval_sequence, approval_status, assigned_at)
+                    VALUES (:did, :vid, NULL, 1, 'PENDING', :at)
+                """),
+                {"did": draft_id, "vid": version_id, "at": now},
+            )
 
         db.commit()
-        return {"id": draft_id, "draft_number": draft_number, "status": "DRAFT"}
+        return {"id": draft_id, "draft_number": draft_number,
+                "status": "PENDING_APPROVAL" if approval_required else "DRAFT"}
     except HTTPException:
         db.rollback()
         raise
