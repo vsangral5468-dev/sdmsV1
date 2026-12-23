@@ -392,6 +392,7 @@ def list_drafts(
                f.file_number AS office_file_number,
                r.diary_number AS source_diary_number,
                wt.task_number AS work_task_number,
+               wt.task_number AS work_task_number,
                ou.unit_name AS section_name,
                sc.category_name AS category_name,
                ss.subcategory_name AS subcategory_name,
@@ -446,6 +447,7 @@ def get_draft(
         SELECT d.*,
                f.file_number AS office_file_number,
                r.diary_number AS source_diary_number,
+               wt.task_number AS work_task_number,
                ou.unit_name AS section_name,
                sc.category_name AS category_name,
                ss.subcategory_name AS subcategory_name,
@@ -456,6 +458,7 @@ def get_draft(
         FROM public.drafts d
         LEFT JOIN public.office_files f ON f.id::text = d.office_file_id::text
         LEFT JOIN public.document_receipts r ON r.id::text = d.source_receipt_id::text
+        LEFT JOIN public.work_tasks wt ON wt.id::text = d.work_task_id::text
         LEFT JOIN public.organization_units ou ON ou.id::text = d.section_id::text
         LEFT JOIN public.subject_categories sc ON sc.id::text = d.category_id::text
         LEFT JOIN public.subject_subcategories ss ON ss.id::text = d.subcategory_id::text
