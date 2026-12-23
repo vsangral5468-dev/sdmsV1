@@ -397,7 +397,12 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     }
   }
 
-  useEffect(() => {\n    const taskId = new URLSearchParams(window.location.search).get("task");\n    if (taskId) void openTask({ id: taskId, title: "" });\n  }, []);\n\n  async function refreshSelectedTask(taskId: string) {
+  useEffect(() => {
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (taskId) void openTask({ id: taskId, title: "" });
+  }, []);
+
+  async function refreshSelectedTask(taskId: string) {
     const detail = await apiRequest<TaskDetail>(`/api/tasks/${taskId}`, token);
     setTaskDetail(detail);
     setSelectedTask(detail);
