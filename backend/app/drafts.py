@@ -448,7 +448,7 @@ def get_draft(
     data["content"] = current_version["draft_content"] if current_version else ""
     pertains = db.execute(text("""
         SELECT id::text, contact_id::text, organization_unit_id::text,
-               organization_post_id::text, identity_scope, name_snapshot,
+               department_id::text, organization_post_id::text, identity_scope, name_snapshot,
                designation_snapshot, organization_snapshot
         FROM public.draft_pertains_to WHERE draft_id::text=:did ORDER BY created_at
     """), {"did": draft_id}).mappings().all()
@@ -624,25 +624,25 @@ def create_draft(
                     VALUES (:did, :identity_id, :scope, :name, :designation, :organization)
                 """), {"did": draft_id, "identity_id": person["id"], "scope": person["identity_scope"],
                        "name": person["name"], "designation": person["designation"], "organization": person["organization"]})
-            elif identity_type == "UNIT":
+            elif identity_type == "DEPARTMENT":
                 office = db.execute(text("""
-                    SELECT id::text AS id, unit_name AS name FROM public.organization_units
+                    SELECT id::text AS id, name FROM public.departments
                     WHERE id::text=:id AND is_active=true
                 """), {"id": identity_id}).mappings().first()
                 if not office:
                     raise HTTPException(422, "A selected office is unavailable.")
                 db.execute(text("""
                     INSERT INTO public.draft_pertains_to
-                    (draft_id, organization_unit_id, identity_scope, name_snapshot, organization_snapshot)
+                    (draft_id, department_id, identity_scope, name_snapshot, organization_snapshot)
                     VALUES (:did, :identity_id, 'INTERNAL', :name, :name)
                 """), {"did": draft_id, "identity_id": office["id"], "name": office["name"]})
             elif identity_type == "POST":
                 post = db.execute(text("""
                     SELECT op.id::text AS id, op.post_name AS name,
-                           des.designation_name AS designation, ou.unit_name AS organization
+                           dg.name AS designation, d.name AS organization
                     FROM public.organization_posts op
-                    LEFT JOIN public.designations des ON des.id::text=op.designation_id::text
-                    LEFT JOIN public.organization_units ou ON ou.id::text=op.department_id::text
+                    LEFT JOIN public.designations dg ON dg.id=op.designation_id
+                    LEFT JOIN public.departments d ON d.id=op.department_id
                     WHERE op.id::text=:id AND COALESCE(op.is_active, true)=true
                 """), {"id": identity_id}).mappings().first()
                 if not post:
@@ -826,20 +826,20 @@ def list_draft_contacts(
         WHERE c.is_active=true
           AND (:q='' OR c.contact_name ILIKE :p OR COALESCE(c.organization, c.organization_name, '') ILIKE :p)
         UNION ALL
-        SELECT 'UNIT:' || ou.id::text AS id, ou.unit_name AS name,
+        SELECT 'DEPARTMENT:' || d.id::text AS id, d.name AS name,
                NULL::text AS designation, NULL::text AS organization,
                'INTERNAL' AS identity_scope, 'OFFICE' AS identity_type
-        FROM public.organization_units ou
-        WHERE ou.is_active=true AND (:q='' OR ou.unit_name ILIKE :p)
+        FROM public.departments d
+        WHERE d.is_active=true AND (:q='' OR d.name ILIKE :p)
         UNION ALL
         SELECT 'POST:' || op.id::text AS id, op.post_name AS name,
-               des.designation_name AS designation, ou.unit_name AS organization,
+               dg.name AS designation, d.name AS organization,
                'INTERNAL' AS identity_scope, 'POST' AS identity_type
         FROM public.organization_posts op
-        LEFT JOIN public.designations des ON des.id::text=op.designation_id::text
-        LEFT JOIN public.organization_units ou ON ou.id::text=op.department_id::text
-        WHERE COALESCE(op.is_active, true)=true
-          AND (:q='' OR op.post_name ILIKE :p OR COALESCE(ou.unit_name,'') ILIKE :p)
+        LEFT JOIN public.designations dg ON dg.id=op.designation_id
+        LEFT JOIN public.departments d ON d.id=op.department_id
+        WHERE op.is_active=true
+          AND (:q='' OR op.post_name ILIKE :p OR COALESCE(d.name,'') ILIKE :p)
         ORDER BY name LIMIT :limit
     """), {"q": q, "p": f"%{q}%", "limit": limit}).mappings().all()
     return {"items": [dict(r) for r in rows]}
