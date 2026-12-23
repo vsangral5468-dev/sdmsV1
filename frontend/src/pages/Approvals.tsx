@@ -93,7 +93,7 @@ export function Approvals({ toast }: Props) {
             <td><strong>{item.draft_number}</strong></td>
             <td>{item.draft_title}<div className="dak-muted">{item.draft_nature}</div><button className="dak-link" onClick={() => void openDraftReview(item.draft_id)}>View / Edit Draft</button></td>
             <td>{displayDate(item.assigned_at)}</td>
-            <td><button className="dak-link" onClick={() => {setDeciding({id:item.id,decision:"APPROVED"});setRemarks("");}}>Approve</button>{" · "}<button className="dak-link" onClick={() => {setDeciding({id:item.id,decision:"REJECTED"});setRemarks("");}}>Reject</button></td>
+            <td><button className="dak-link" onClick={() => void openDraftReview(item.draft_id)}>Review draft</button></td>
           </tr>)}</tbody>
         </table></div>}
       {deciding && <div className="dak-form" style={{padding:16}}>
@@ -116,6 +116,10 @@ export function Approvals({ toast }: Props) {
         <div className="dak-field dak-field-wide"><strong>Pertains To</strong><div>{(reviewDraft.pertains_to || []).map(item=><span key={item.id} className="dak-chip">{item.name_snapshot}{item.designation_snapshot ? ` — ${item.designation_snapshot}` : ""}{item.organization_snapshot ? ` · ${item.organization_snapshot}` : ""}</span>)}</div></div>
         <div className="dak-field dak-field-full"><label htmlFor="adminDraftContent">Draft Content — edit and save a new version before approval</label><textarea id="adminDraftContent" rows={16} value={reviewContent} onChange={e=>setReviewContent(e.target.value)} /></div>
         <div className="dak-form-footer"><button className="dak-btn dak-btn-primary" disabled={savingRevision} onClick={()=>void saveRevision()}>{savingRevision ? "Saving…" : "Save Revised Version"}</button></div>
+        {pending.filter(item=>item.draft_id===reviewDraft.id).map(item=><div className="dak-form-footer" key={item.id}>
+          <button className="dak-btn" onClick={()=>{setDeciding({id:item.id,decision:"REJECTED"});setRemarks("");}}>Reject Draft</button>
+          <button className="dak-btn dak-btn-primary" onClick={()=>{setDeciding({id:item.id,decision:"APPROVED"});setRemarks("");}}>Approve Revised / Current Version</button>
+        </div>)}
       </div>
     </section>}
   </div>;
