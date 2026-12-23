@@ -362,7 +362,8 @@ def list_pending(
         JOIN public.drafts d ON d.id = da.draft_id
         LEFT JOIN public.organization_posts p ON p.id::text = da.approver_post_id
         WHERE da.approval_status='PENDING'
-          AND (:is_admin OR da.approver_post_id = ANY(:posts))
+          AND ((:is_admin AND da.approver_post_id IS NULL AND da.approver_user_id IS NULL)
+               OR (NOT :is_admin AND da.approver_post_id = ANY(:posts)))
           AND NOT EXISTS (
               SELECT 1
               FROM public.draft_approvals earlier
@@ -404,6 +405,8 @@ def decide_approval(
         raise HTTPException(
             status_code=409, detail="This approval step has already been decided."
         )
+    if approval["approver_post_id"] is not None:
+        raise HTTPException(status_code=409, detail="This is a legacy routed approval, not a single-Admin Drafts approval.")
 
     if not _is_admin_user(db, user):
         raise HTTPException(status_code=403, detail="Only Admin may decide this draft approval.")
