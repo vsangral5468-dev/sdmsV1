@@ -246,7 +246,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               )}
               {contacts.length === 0 && <p>No offices, posts or contacts available.</p>}
             </div>
-            <small>{pertains.length} Pertains To identity(s) selected.</small>
+            <small>{pertains.length} Pertains To identity(s) selected.</small><div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:8}}>{contacts.filter(c=>pertains.includes(c.id)).map(c=><span key={`selected-${c.id}`} className="dak-chip">{c.name}{c.designation ? ` — ${c.designation}` : ""}</span>)}</div>
           </div>
 
           <div className="form-section">
