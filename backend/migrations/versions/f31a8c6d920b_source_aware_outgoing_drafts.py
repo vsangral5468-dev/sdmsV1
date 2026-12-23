@@ -2,6 +2,9 @@
 
 Revision ID: f31a8c6d920b
 Revises: c8d4a1f7b920
+
+Compatible with the earlier Drafts schema, which used origin_type and
+linked_work_task_id, as well as fresh baseline installations.
 """
 from alembic import op
 import sqlalchemy as sa
@@ -13,28 +16,90 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.alter_column("drafts", "draft_nature", existing_type=sa.String(length=20), type_=sa.String(length=100), existing_nullable=False)
-    op.add_column("drafts", sa.Column("draft_origin_type", sa.String(length=40), nullable=True))
-    op.add_column("drafts", sa.Column("work_task_id", sa.Uuid(), nullable=True))
-    op.add_column("draft_versions", sa.Column("content_text", sa.Text(), nullable=True))
-    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Text(), nullable=True)
-    op.create_index("ix_drafts_work_task_id", "drafts", ["work_task_id"])
-    op.create_foreign_key(
-        "fk_drafts_work_task_id", "drafts", "work_tasks", ["work_task_id"], ["id"],
-        ondelete="SET NULL",
-    )
-    op.create_check_constraint(
-        "ck_drafts_origin_type",
-        "drafts",
-        "draft_origin_type IS NULL OR draft_origin_type IN "
-        "('DAK_REPLY', 'FILE_CORRESPONDENCE', 'TASK_CORRESPONDENCE')",
-    )
+    # Existing legacy Drafts databases already expanded draft_nature to 50.
+    op.execute("""
+        ALTER TABLE public.drafts
+        ALTER COLUMN draft_nature TYPE varchar(100)
+    """)
+
+    # Add current API columns idempotently; older schema used equivalent
+    # origin_type / linked_work_task_id fields.
+    op.execute("""
+        ALTER TABLE public.drafts
+          ADD COLUMN IF NOT EXISTS draft_origin_type varchar(40),
+          ADD COLUMN IF NOT EXISTS work_task_id uuid
+    """)
+    op.execute("""
+        UPDATE public.drafts
+        SET draft_origin_type = COALESCE(
+                draft_origin_type,
+                CASE
+                  WHEN origin_type = 'DAK_REPLY' THEN 'DAK_REPLY'
+                  WHEN origin_type = 'FILE_CORRESPONDENCE' THEN 'FILE_CORRESPONDENCE'
+                  WHEN origin_type = 'TASK_CORRESPONDENCE' THEN 'TASK_CORRESPONDENCE'
+                  ELSE NULL
+                END
+            ),
+            work_task_id = COALESCE(
+                work_task_id,
+                CASE
+                  WHEN linked_work_task_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                  THEN linked_work_task_id::uuid
+                  ELSE NULL
+                END
+            )
+        WHERE draft_origin_type IS NULL OR work_task_id IS NULL
+    """)
+
+    op.execute("""
+        ALTER TABLE public.draft_versions
+          ADD COLUMN IF NOT EXISTS content_text text
+    """)
+    op.execute("""
+        UPDATE public.draft_versions
+        SET content_text = COALESCE(content_text, content_plain_text, content_html, draft_content)
+        WHERE content_text IS NULL
+    """)
+
+    op.execute("""
+        ALTER TABLE public.draft_approvals
+        ALTER COLUMN approver_post_id DROP NOT NULL
+    """)
+
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_drafts_work_task_id
+        ON public.drafts (work_task_id)
+    """)
+    op.execute("""
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'fk_drafts_work_task_id'
+              AND conrelid = 'public.drafts'::regclass
+          ) THEN
+            ALTER TABLE public.drafts
+              ADD CONSTRAINT fk_drafts_work_task_id
+              FOREIGN KEY (work_task_id) REFERENCES public.work_tasks(id)
+              ON DELETE SET NULL;
+          END IF;
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'ck_drafts_origin_type'
+              AND conrelid = 'public.drafts'::regclass
+          ) THEN
+            ALTER TABLE public.drafts
+              ADD CONSTRAINT ck_drafts_origin_type
+              CHECK (
+                draft_origin_type IS NULL OR draft_origin_type IN
+                ('DAK_REPLY', 'FILE_CORRESPONDENCE', 'TASK_CORRESPONDENCE')
+              );
+          END IF;
+        END $$;
+    """)
 
 
 def downgrade() -> None:
-    op.drop_constraint("ck_drafts_origin_type", "drafts", type_="check")
-    op.drop_constraint("fk_drafts_work_task_id", "drafts", type_="foreignkey")
-    op.drop_index("ix_drafts_work_task_id", table_name="drafts")
-    op.drop_column("draft_versions", "content_text")
-    op.drop_column("drafts", "work_task_id")
-    op.drop_column("drafts", "draft_origin_type")
+    # Forward-compatible bridge columns are retained to avoid losing migrated
+    # values copied from the earlier Drafts schema.
+    pass
