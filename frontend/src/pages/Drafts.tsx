@@ -295,12 +295,12 @@ export function Drafts({ toast }: { toast: ToastFn }) {
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="data-table" style={{ width: "100%" }}>
-            <thead><tr><th>Draft Number</th><th>Title / Subject</th><th>Draft Type</th><th>Source</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Draft Number</th><th>Draft Title</th><th>Subject</th><th>Draft Type</th><th>Reference</th><th>Section</th><th>Priority</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody>{drafts.map(d => <tr key={d.id}>
-              <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong><br />{d.subject}</td>
-              <td>{d.draft_origin_type ?? "—"}</td><td>{d.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(d.office_file_id)}`}>{d.office_file_number ?? "Open Office File"}</a> : "—"}{d.source_receipt_id ? <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(d.source_receipt_id)}`}>{d.source_diary_number ?? "Open DAK"}</a></> : ""}{d.work_task_id ? <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(d.work_task_id)}`}>#{d.work_task_number ?? "Open Work Task"}</a></> : ""}{d.reference_number ? <> · Ref: {d.reference_number}</> : ""}</td>
+              <td>{d.draft_number}</td><td><strong>{d.draft_title}</strong></td><td>{d.subject || "—"}</td>
+              <td>{d.draft_origin_type === "DAK_REPLY" ? "Reply to Registered Correspondence" : d.draft_origin_type === "NEW_CORRESPONDENCE" ? "New Correspondence on Office File" : d.draft_origin_type === "TASK_RELATED" ? "Draft Related to Work Task" : "—"}</td><td>{d.office_file_id ? <a href={`/?page=Office%20Files&file=${encodeURIComponent(d.office_file_id)}`}>{d.office_file_number ?? "Open Office File"}</a> : "—"}{d.source_receipt_id ? <> · <a href={`/?page=Dak%20Register&receipt=${encodeURIComponent(d.source_receipt_id)}`}>{d.source_diary_number ?? "Open DAK"}</a></> : ""}{d.work_task_id ? <> · <a href={`/?page=Work%20Tasks&task=${encodeURIComponent(d.work_task_id)}`}>#{d.work_task_number ?? "Open Work Task"}</a></> : ""}{d.reference_number ? <> · Ref: {d.reference_number}</> : ""}</td>
               <td>{d.section_name ?? "—"}</td><td>{d.priority_name ?? "—"}</td><td>{d.draft_status}</td><td>{new Date(d.created_at).toLocaleDateString()}</td><td><button className="button secondary" onClick={() => void openDraft(d.id, false)}>View</button> {(d.draft_status === "DRAFT" || d.draft_status === "WORKING" || d.draft_status === "REJECTED") && <button className="button secondary" onClick={() => void openDraft(d.id, true)}>Edit</button>}</td>
-            </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={9} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
+            </tr>)}{!loading && drafts.length === 0 && <tr><td colSpan={10} style={{ textAlign: "center", padding: 36 }}>No drafts yet. Click “+ New Draft” to create one.</td></tr>}</tbody>
           </table>
         </div>
       </section>
