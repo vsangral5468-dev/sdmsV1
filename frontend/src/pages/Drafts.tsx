@@ -57,14 +57,14 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
   const [approvalRequired, setApprovalRequired] = useState(true);
 
   const token = () => localStorage.getItem("smartdms_access_token") || "";
-  const authHeaders = () => ({ Authorization: `Bearer ${token()}` });
+  const authHeaders = useCallback(() => ({ Authorization: `Bearer ${token()}` }), []);
 
   const getItems = useCallback(async (path: string): Promise<Option[]> => {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
     if (!response.ok) throw new Error(`Could not load ${path}`);
     const body = await response.json();
     return body.items || [];
-  }, []);
+  }, [authHeaders]);
 
   const loadDrafts = useCallback(async () => {
     setLoading(true);
@@ -76,7 +76,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not load drafts.", "error");
     } finally { setLoading(false); }
-  }, [toast]);
+  }, [authHeaders, toast]);
 
   // Load master data and drafts after the initial render.
   useEffect(() => {
