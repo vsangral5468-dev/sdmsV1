@@ -716,7 +716,7 @@ def create_draft(
                              address_snapshot, email_snapshot, mobile_snapshot, recipient_role)
                         VALUES
                             (:id, :did, :ord, :contact_id, :name, :designation,
-                             :address, :email, :mobile, 'PERTAINS_TO')
+                             :address, :email, :mobile, 'TO')
                     """),
                     {"id": str(uuid4()), "did": draft_id, "ord": order,
                      "contact_id": contact["id"], "name": contact["contact_name"],
@@ -789,7 +789,7 @@ def revise_draft_content(
             {"id": version_id, "did": draft_id, "version": next_version,
              "content": draft_content.strip(), "uid": str(user.id), "at": now},
         )
-        new_status = "PENDING_APPROVAL" if draft["draft_status"] == "PENDING_APPROVAL" else "DRAFT"
+        new_status = "PENDING_APPROVAL" if draft["draft_status"] in {"PENDING_APPROVAL", "REJECTED"} else "DRAFT"
         db.execute(
             text("""
                 UPDATE public.drafts
@@ -801,14 +801,29 @@ def revise_draft_content(
              "status": new_status, "at": now, "did": draft_id},
         )
         if new_status == "PENDING_APPROVAL":
-            db.execute(
-                text("""
-                    UPDATE public.draft_approvals
-                    SET draft_version_id=:vid
-                    WHERE draft_id=:did AND approval_status='PENDING'
-                """),
-                {"vid": version_id, "did": draft_id},
-            )
+            pending_approval = db.execute(
+                text("SELECT id FROM public.draft_approvals WHERE draft_id=:did AND approval_status='PENDING' LIMIT 1"),
+                {"did": draft_id},
+            ).scalar()
+            if pending_approval:
+                db.execute(
+                    text("""
+                        UPDATE public.draft_approvals
+                        SET draft_version_id=:vid
+                        WHERE id=:approval_id
+                    """),
+                    {"vid": version_id, "approval_id": pending_approval},
+                )
+            elif draft["draft_status"] == "REJECTED":
+                db.execute(
+                    text("""
+                        INSERT INTO public.draft_approvals
+                            (draft_id, draft_version_id, approver_post_id, approval_sequence,
+                             approval_status, assigned_at)
+                        VALUES (:did, :vid, NULL, 1, 'PENDING', :at)
+                    """),
+                    {"did": draft_id, "vid": version_id, "at": now},
+                )
         db.commit()
         return {"id": draft_id, "version_id": version_id, "version_number": next_version,
                 "draft_status": new_status}
