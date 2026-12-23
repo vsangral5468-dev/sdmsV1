@@ -269,23 +269,25 @@ def submit_draft(
             status_code=409,
             detail=f"A draft in status {draft['draft_status']} cannot be submitted. Only DRAFT, WORKING or REJECTED drafts can be submitted.",
         )
+    if not draft["approval_required"]:
+        raise HTTPException(status_code=409, detail="Approval is not required for this draft.")
 
     now = datetime.now(UTC)
     try:
         # Drafts & Notes source specification uses one Admin approval, not
         # configurable multi-post approval routes.
-        db.execute(
-            text("DELETE FROM public.draft_approvals WHERE draft_id=:did"),
-            {"did": draft_id},
-        )
+        next_sequence = int(db.execute(text("""
+            SELECT COALESCE(MAX(approval_sequence), 0) + 1
+            FROM public.draft_approvals WHERE draft_id=:did
+        """), {"did": draft_id}).scalar() or 1)
         db.execute(
             text("""
             INSERT INTO public.draft_approvals
             (draft_id, draft_version_id, approver_user_id, approver_post_id,
              approval_sequence, approval_status, assigned_at)
-            VALUES (:did, :version_id, NULL, NULL, 1, 'PENDING', :at)
+            VALUES (:did, :version_id, NULL, NULL, :sequence, 'PENDING', :at)
         """),
-            {"did": draft_id, "version_id": draft["current_version_id"], "at": now},
+            {"did": draft_id, "version_id": draft["current_version_id"], "sequence": next_sequence, "at": now},
         )
         db.execute(
             text("UPDATE public.drafts SET draft_status='PENDING_APPROVAL', updated_at=:at WHERE id=:did"),
