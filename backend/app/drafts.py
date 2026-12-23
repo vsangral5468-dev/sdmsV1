@@ -389,7 +389,6 @@ def list_drafts(
                f.file_number AS office_file_number,
                r.diary_number AS source_diary_number,
                wt.task_number AS work_task_number,
-               wt.task_number AS work_task_number,
                ou.unit_name AS section_name,
                sc.category_name AS category_name,
                ss.subcategory_name AS subcategory_name,
@@ -547,6 +546,8 @@ def create_draft(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.create")
+    if not _is_admin_user(db, user):
+        raise HTTPException(403, "Only an Admin can create outgoing drafts.")
 
     if draft_format not in DRAFT_FORMATS:
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
