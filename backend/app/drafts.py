@@ -329,7 +329,7 @@ def list_work_tasks_for_draft(
             SELECT id::text AS id, task_number, title AS task_title, status
             FROM public.work_tasks
             WHERE office_file_id::text=:fid
-              AND (task_number ILIKE :p OR task_title ILIKE :p)
+              AND (task_number ILIKE :p OR title ILIKE :p)
             ORDER BY created_at DESC
             LIMIT :limit
             """),
