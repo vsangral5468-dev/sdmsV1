@@ -4,7 +4,8 @@ import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
 type Item = { id: string; name?: string; unit_name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; title?: string; status?: string; designation?: string; organization?: string; identity_scope?: string; identity_type?: string };
-type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; created_at: string };
+type Draft = { id: string; draft_number: string; draft_title: string; subject?: string; draft_status: string; draft_nature?: string; draft_origin_type?: string; office_file_id?: string; source_receipt_id?: string; work_task_id?: string; reference_number?: string; office_file_number?: string; source_diary_number?: string; section_name?: string; priority_name?: string; priority_id?: string; created_at: string };
+type DraftDetail = Draft & { content?: string; pertains_to?: { id: string; name_snapshot: string; designation_snapshot?: string; organization_snapshot?: string; identity_scope: string }[] };
 
 const ORIGINS = [
   { value: "DAK_REPLY", label: "Reply to Registered Correspondence" },
@@ -39,7 +40,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
   const [approvalRequired, setApprovalRequired] = useState(true);
   const [contactSearch, setContactSearch] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");\n  const [selectedDraft, setSelectedDraft] = useState<DraftDetail | null>(null);\n  const [editingDraft, setEditingDraft] = useState(false);\n  const [editTitle, setEditTitle] = useState("");\n  const [editSubject, setEditSubject] = useState("");\n  const [editPriority, setEditPriority] = useState("");\n  const [editContent, setEditContent] = useState("");
 
   const request = useCallback(async (path: string) => {
     const response = await fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -94,6 +95,38 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       const data = await request("/api/drafts/references/contacts");
       setContacts(data.items ?? []);
     } catch (error) { toast(error instanceof Error ? error.message : "Unable to load contacts.", "error"); }
+  };
+
+  const openDraft = async (id: string, edit: boolean) => {
+    try {
+      const response = await request(`/api/drafts/${encodeURIComponent(id)}`);
+      setSelectedDraft(response);
+      setEditingDraft(edit);
+      setEditTitle(response.draft_title ?? "");
+      setEditSubject(response.subject ?? "");
+      setEditPriority(response.priority_id ?? "");
+      setEditContent(response.content ?? "");
+    } catch (error) { toast(error instanceof Error ? error.message : "Draft details could not be loaded.", "error"); }
+  };
+
+  const saveDraftEdit = async () => {
+    if (!selectedDraft || !editTitle.trim() || !editContent.trim()) {
+      toast("Draft Title and Draft Content are required.", "error"); return;
+    }
+    const body = new FormData();
+    body.set("draft_title", editTitle); body.set("subject", editSubject);
+    body.set("priority_id", editPriority); body.set("content", editContent);
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/drafts/${encodeURIComponent(selectedDraft.id)}`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || "Draft could not be saved.");
+      toast("Draft revision saved.", "success");
+      setEditingDraft(false); await loadDrafts(); await openDraft(selectedDraft.id, false);
+    } catch (error) { toast(error instanceof Error ? error.message : "Draft could not be saved.", "error"); }
+    finally { setLoading(false); }
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -216,6 +249,26 @@ export function Drafts({ toast }: { toast: ToastFn }) {
         </form>
       </section>}
 
+      {selectedDraft && <section className="panel" style={{ marginTop: 20, padding: 24 }}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
+          <div><h2>{editingDraft ? "Edit Draft" : selectedDraft.draft_number}</h2><p>{selectedDraft.draft_status}</p></div>
+          <button className="button secondary" onClick={() => {setSelectedDraft(null);setEditingDraft(false);}}>Close</button>
+        </div>
+        {editingDraft ? <>
+          <label>Draft Title *</label><input className="input" value={editTitle} onChange={e=>setEditTitle(e.target.value)} />
+          <label>Subject</label><input className="input" value={editSubject} onChange={e=>setEditSubject(e.target.value)} />
+          <label>Priority</label><select className="input" value={editPriority} onChange={e=>setEditPriority(e.target.value)}><option value="">— Select Priority —</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <label>Draft Content *</label><textarea className="input" rows={16} value={editContent} onChange={e=>setEditContent(e.target.value)} />
+          <button className="button primary" disabled={loading} onClick={()=>void saveDraftEdit()}>Save New Version</button>
+        </> : <>
+          <h3>{selectedDraft.draft_title}</h3><p>{selectedDraft.subject || "—"}</p>
+          <p><b>Draft Nature:</b> {selectedDraft.draft_nature || "—"} · <b>Priority:</b> {selectedDraft.priority_name || "—"}</p>
+          <p><b>Source:</b> {selectedDraft.office_file_number || "—"} {selectedDraft.source_diary_number || ""} {selectedDraft.reference_number || ""}</p>
+          <p><b>Pertains To:</b> {(selectedDraft.pertains_to || []).map(p=>p.name_snapshot).join(", ") || "—"}</p>
+          <pre style={{whiteSpace:"pre-wrap",fontFamily:"inherit"}}>{selectedDraft.content || "No content saved."}</pre>
+          {(selectedDraft.draft_status==="DRAFT" || selectedDraft.draft_status==="WORKING" || selectedDraft.draft_status==="REJECTED") && <button className="button primary" onClick={()=>setEditingDraft(true)}>Edit Draft</button>}
+        </>}
+      </section>}
       <section className="panel" style={{ marginTop: 22 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 18 }}>
           <h2>All Drafts ({drafts.length})</h2><div style={{display:"flex",gap:8}}><input className="input" placeholder="Search drafts…" value={draftSearch} onChange={e => setDraftSearch(e.target.value)} /><select className="input" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select><button className="button secondary" onClick={() => void loadDrafts()}>Refresh</button></div>
