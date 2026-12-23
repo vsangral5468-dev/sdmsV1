@@ -444,7 +444,8 @@ def get_draft(
     data["content"] = current_version["draft_content"] if current_version else ""
     pertains = db.execute(text("""
         SELECT id::text, contact_id::text, organization_unit_id::text,
-               identity_scope, name_snapshot, designation_snapshot, organization_snapshot
+               organization_post_id::text, identity_scope, name_snapshot,
+               designation_snapshot, organization_snapshot
         FROM public.draft_pertains_to WHERE draft_id::text=:did ORDER BY created_at
     """), {"did": draft_id}).mappings().all()
     data["pertains_to"] = [dict(p) for p in pertains]
@@ -593,20 +594,57 @@ def create_draft(
             },
         )
 
-        for contact_id in dict.fromkeys(pertains_to_ids):
-            person = db.execute(text("""
-                SELECT id::text AS id, contact_name, designation,
-                       COALESCE(organization, organization_name) AS organization,
-                       COALESCE(identity_scope, 'EXTERNAL') AS identity_scope
-                FROM public.contacts WHERE id::text=:id AND is_active=true
-            """), {"id": contact_id}).mappings().first()
-            if not person:
-                raise HTTPException(422, "A selected Pertains To contact is unavailable.")
-            db.execute(text("""
-                INSERT INTO public.draft_pertains_to
-                (draft_id, contact_id, identity_scope, name_snapshot, designation_snapshot, organization_snapshot)
-                VALUES (:did, :cid, :scope, :name, :designation, :organization)
-            """), {"did": draft_id, "cid": person["id"], "scope": person["identity_scope"], "name": person["contact_name"], "designation": person["designation"], "organization": person["organization"]})
+        for identity_value in dict.fromkeys(pertains_to_ids):
+            try:
+                identity_type, identity_id = identity_value.split(":", 1)
+            except ValueError:
+                identity_type, identity_id = "CONTACT", identity_value
+            if identity_type == "CONTACT":
+                person = db.execute(text("""
+                    SELECT id::text AS id, contact_name AS name, designation,
+                           COALESCE(organization, organization_name) AS organization,
+                           COALESCE(identity_scope, 'EXTERNAL') AS identity_scope
+                    FROM public.contacts WHERE id::text=:id AND is_active=true
+                """), {"id": identity_id}).mappings().first()
+                if not person:
+                    raise HTTPException(422, "A selected Pertains To contact is unavailable.")
+                db.execute(text("""
+                    INSERT INTO public.draft_pertains_to
+                    (draft_id, contact_id, identity_scope, name_snapshot, designation_snapshot, organization_snapshot)
+                    VALUES (:did, :identity_id, :scope, :name, :designation, :organization)
+                """), {"did": draft_id, "identity_id": person["id"], "scope": person["identity_scope"],
+                       "name": person["name"], "designation": person["designation"], "organization": person["organization"]})
+            elif identity_type == "UNIT":
+                office = db.execute(text("""
+                    SELECT id::text AS id, unit_name AS name FROM public.organization_units
+                    WHERE id::text=:id AND is_active=true
+                """), {"id": identity_id}).mappings().first()
+                if not office:
+                    raise HTTPException(422, "A selected office is unavailable.")
+                db.execute(text("""
+                    INSERT INTO public.draft_pertains_to
+                    (draft_id, organization_unit_id, identity_scope, name_snapshot, organization_snapshot)
+                    VALUES (:did, :identity_id, 'INTERNAL', :name, :name)
+                """), {"did": draft_id, "identity_id": office["id"], "name": office["name"]})
+            elif identity_type == "POST":
+                post = db.execute(text("""
+                    SELECT op.id::text AS id, op.post_name AS name,
+                           des.designation_name AS designation, ou.unit_name AS organization
+                    FROM public.organization_posts op
+                    LEFT JOIN public.designations des ON des.id::text=op.designation_id::text
+                    LEFT JOIN public.organization_units ou ON ou.id::text=op.department_id::text
+                    WHERE op.id::text=:id AND COALESCE(op.is_active, true)=true
+                """), {"id": identity_id}).mappings().first()
+                if not post:
+                    raise HTTPException(422, "A selected office post is unavailable.")
+                db.execute(text("""
+                    INSERT INTO public.draft_pertains_to
+                    (draft_id, organization_post_id, identity_scope, name_snapshot, designation_snapshot, organization_snapshot)
+                    VALUES (:did, :identity_id, 'INTERNAL', :name, :designation, :organization)
+                """), {"did": draft_id, "identity_id": post["id"], "name": post["name"],
+                       "designation": post["designation"], "organization": post["organization"]})
+            else:
+                raise HTTPException(422, "Invalid Pertains To selection.")
 
         db.execute(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
@@ -770,13 +808,29 @@ def list_draft_contacts(
     _guard_database(db)
     _require_permission(db, user, "drafts.read")
     rows = db.execute(text("""
-        SELECT id::text AS id, contact_name AS name, designation,
-               COALESCE(organization, organization_name) AS organization,
-               COALESCE(identity_scope, 'EXTERNAL') AS identity_scope
-        FROM public.contacts
-        WHERE is_active=true
-          AND (:q='' OR contact_name ILIKE :p OR COALESCE(organization, organization_name, '') ILIKE :p)
-        ORDER BY contact_name LIMIT :limit
+        SELECT 'CONTACT:' || c.id::text AS id, c.contact_name AS name, c.designation,
+               COALESCE(c.organization, c.organization_name) AS organization,
+               COALESCE(c.identity_scope, 'EXTERNAL') AS identity_scope,
+               'CONTACT' AS identity_type
+        FROM public.contacts c
+        WHERE c.is_active=true
+          AND (:q='' OR c.contact_name ILIKE :p OR COALESCE(c.organization, c.organization_name, '') ILIKE :p)
+        UNION ALL
+        SELECT 'UNIT:' || ou.id::text AS id, ou.unit_name AS name,
+               NULL::text AS designation, NULL::text AS organization,
+               'INTERNAL' AS identity_scope, 'OFFICE' AS identity_type
+        FROM public.organization_units ou
+        WHERE ou.is_active=true AND (:q='' OR ou.unit_name ILIKE :p)
+        UNION ALL
+        SELECT 'POST:' || op.id::text AS id, op.post_name AS name,
+               des.designation_name AS designation, ou.unit_name AS organization,
+               'INTERNAL' AS identity_scope, 'POST' AS identity_type
+        FROM public.organization_posts op
+        LEFT JOIN public.designations des ON des.id::text=op.designation_id::text
+        LEFT JOIN public.organization_units ou ON ou.id::text=op.department_id::text
+        WHERE COALESCE(op.is_active, true)=true
+          AND (:q='' OR op.post_name ILIKE :p OR COALESCE(ou.unit_name,'') ILIKE :p)
+        ORDER BY name LIMIT :limit
     """), {"q": q, "p": f"%{q}%", "limit": limit}).mappings().all()
     return {"items": [dict(r) for r in rows]}
 
