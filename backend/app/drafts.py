@@ -521,6 +521,8 @@ def create_draft(
             raise HTTPException(422, "Select a Work Task belonging to this Office File.")
     if draft_origin_type != "DAK_REPLY":
         source_receipt_id = None
+    if draft_origin_type != "NEW_CORRESPONDENCE":
+        reference_number = None
     # Validate reference consistency
     if reference_type == "DAK_RECEIPT" and not source_receipt_id:
         raise HTTPException(
@@ -949,8 +951,17 @@ def edit_own_draft(
     """), {"id": draft_id}).mappings().first()
     if not draft:
         raise HTTPException(404, "Draft not found.")
-    role = db.execute(text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}).scalar()
-    is_admin = str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}
+    legacy_role = db.execute(text("SELECT LOWER(role) FROM public.users WHERE id=:uid AND is_active=true"), {"uid": user.id}).scalar()
+    is_admin = str(legacy_role or "").strip() in {"admin", "system_admin", "super_admin"}
+    if not is_admin:
+        is_admin = bool(db.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+                JOIN public.users u ON u.id=ur.user_id AND u.is_active=true
+                WHERE ur.user_id=:uid AND LOWER(r.role_code) IN ('admin','system_admin','super_admin')
+            )
+        """), {"uid": user.id}).scalar())
     if str(draft["created_by_user_id"]) != str(user.id) and not is_admin:
         raise HTTPException(403, "Only the draft creator or Admin may edit this draft.")
     if draft["draft_status"] not in {"DRAFT", "WORKING", "REJECTED"}:
