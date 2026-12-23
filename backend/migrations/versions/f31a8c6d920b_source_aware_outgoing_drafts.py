@@ -1,13 +1,13 @@
 """Add source-aware outgoing draft metadata and version content.
 
 Revision ID: f31a8c6d920b
-Revises: e8f7c2d91a40
+Revises: c8d4a1f7b920
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "f31a8c6d920b"
-down_revision = "e8f7c2d91a40"
+down_revision = "c8d4a1f7b920"
 branch_labels = None
 depends_on = None
 
