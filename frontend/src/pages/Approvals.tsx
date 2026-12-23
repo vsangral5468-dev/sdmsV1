@@ -27,7 +27,10 @@ export function Approvals({ toast }: Props) {
   const [loadingPending, setLoadingPending] = useState(false);
   const [deciding, setDeciding] = useState<{ id: string; decision: string } | null>(null);
   const [remarks, setRemarks] = useState("");
-  const [busyDecision, setBusyDecision] = useState(false);\n  const [reviewDraft, setReviewDraft] = useState<DraftReview | null>(null);\n  const [reviewContent, setReviewContent] = useState("");\n  const [savingRevision, setSavingRevision] = useState(false);
+  const [busyDecision, setBusyDecision] = useState(false);
+  const [reviewDraft, setReviewDraft] = useState<DraftReview | null>(null);
+  const [reviewContent, setReviewContent] = useState("");
+  const [savingRevision, setSavingRevision] = useState(false);
 
   const [drafts, setDrafts] = useState<SubmittableDraft[]>([]);
   const [loadingDrafts, setLoadingDrafts] = useState(false);
