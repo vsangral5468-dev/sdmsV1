@@ -253,14 +253,13 @@ export function DakRegister({ toast, initialReceiptId, onSourceOpened }: Props) 
       setDetailBusy(false);
       console.log("🔵 [OPEN] 6. detailBusy set to false.");
     }
-  }
+  }, [toast]);
 
-  // The detail opener is a local event handler; the source ID and completion callback control this one-shot effect.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Open the DAK selected by the source-link navigation request.
   useEffect(() => {
     if (!initialReceiptId) return;
     void openDetails(initialReceiptId).finally(() => onSourceOpened?.());
-  }, [initialReceiptId, onSourceOpened]);
+  }, [initialReceiptId, onSourceOpened, openDetails]);
 
   function renderMaster(config: MasterConfig) {
     const items = masters[config.key] ?? [];
