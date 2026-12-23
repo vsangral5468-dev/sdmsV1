@@ -206,6 +206,26 @@ def draft_masters(
         )
         return {"items": [dict(r) for r in rows]}
 
+    if master_name == "pertains-to":
+        rows = (
+            db.execute(
+                text("""
+                    SELECT id::text AS id, contact_name AS name,
+                           COALESCE(identity_scope, 'EXTERNAL') AS identity_scope,
+                           COALESCE(designation, contact_rank) AS designation,
+                           COALESCE(organization, organization_name) AS organization
+                    FROM public.contacts
+                    WHERE is_active=true
+                    ORDER BY contact_name
+                    LIMIT :limit
+                """),
+                {"limit": limit},
+            )
+            .mappings()
+            .all()
+        )
+        return {"items": [dict(r) for r in rows]}
+
     # Generic master tables
     table_map = {
         "communication-types": ("communication_types", "type_name"),
@@ -500,6 +520,7 @@ def create_draft(
     draft_origin_type: str = Form(...),
     work_task_id: str | None = Form(None),
     draft_content: str = Form(..., min_length=1),
+    pertains_to_contact_ids: list[str] = Form(default=[]),
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.create")
@@ -647,6 +668,40 @@ def create_draft(
             text("UPDATE public.drafts SET current_version_id = :vid WHERE id = :id"),
             {"vid": version_id, "id": draft_id},
         )
+
+        if pertains_to_contact_ids:
+            contacts = (
+                db.execute(
+                    text("""
+                        SELECT id::text AS id, contact_name, designation, address, email, phone
+                        FROM public.contacts
+                        WHERE id::text = ANY(:ids) AND is_active=true
+                        ORDER BY contact_name
+                    """),
+                    {"ids": pertains_to_contact_ids},
+                )
+                .mappings()
+                .all()
+            )
+            if len(contacts) != len(set(pertains_to_contact_ids)):
+                raise HTTPException(422, "One or more Pertains To contacts are missing or inactive")
+            for order, contact in enumerate(contacts, start=1):
+                db.execute(
+                    text("""
+                        INSERT INTO public.draft_recipients
+                            (id, draft_id, recipient_order, contact_id,
+                             recipient_name_snapshot, designation_snapshot,
+                             address_snapshot, email_snapshot, mobile_snapshot, recipient_role)
+                        VALUES
+                            (:id, :did, :ord, :contact_id, :name, :designation,
+                             :address, :email, :mobile, 'PERTAINS_TO')
+                    """),
+                    {"id": str(uuid4()), "did": draft_id, "ord": order,
+                     "contact_id": contact["id"], "name": contact["contact_name"],
+                     "designation": contact["designation"], "address": contact["address"],
+                     "email": contact["email"], "mobile": contact["phone"]},
+                )
+
         if approval_required:
             db.execute(
                 text("""
