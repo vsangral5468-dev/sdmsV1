@@ -46,6 +46,26 @@ def _guard_database(db: Session) -> None:
     require_configured_database(db, "draft operation")
 
 
+def _is_admin_user(db: Session, user: Any) -> bool:
+    role = db.execute(
+        text("SELECT role FROM public.users WHERE id=:uid"),
+        {"uid": user.id},
+    ).scalar()
+    if str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}:
+        return True
+    return bool(db.execute(
+        text("""
+            SELECT 1
+            FROM public.user_roles ur
+            JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+            WHERE ur.user_id=:uid
+              AND lower(r.role_code) IN ('admin', 'system_admin', 'super_admin')
+            LIMIT 1
+        """),
+        {"uid": user.id},
+    ).scalar())
+
+
 def _require_permission(db: Session, user: Any, permission: str) -> None:
     role = db.execute(
         text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}
@@ -528,11 +548,7 @@ def create_draft(
     if draft_format not in DRAFT_FORMATS:
         raise HTTPException(422, f"draft_format must be one of {DRAFT_FORMATS}")
     if approval_required:
-        role = db.execute(
-            text("SELECT lower(coalesce(role, '')) FROM public.users WHERE id=:uid"),
-            {"uid": user.id},
-        ).scalar()
-        if role not in {"admin", "system_admin", "super_admin"}:
+        if not _is_admin_user(db, user):
             raise HTTPException(403, "Only an Admin can submit a new draft directly for Admin approval")
     if draft_origin_type not in DRAFT_ORIGIN_TYPES:
         raise HTTPException(422, f"draft_origin_type must be one of {DRAFT_ORIGIN_TYPES}")
@@ -737,11 +753,7 @@ def revise_draft_content(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.approve")
-    role = db.execute(
-        text("SELECT lower(coalesce(role, '')) FROM public.users WHERE id=:uid"),
-        {"uid": user.id},
-    ).scalar()
-    if role not in {"admin", "system_admin", "super_admin"}:
+    if not _is_admin_user(db, user):
         raise HTTPException(403, "Only an Admin can revise a draft during review")
 
     draft = db.execute(
