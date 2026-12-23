@@ -10,7 +10,6 @@ const ORIGINS = [
   { value: "DAK_REPLY", label: "Reply to Registered Correspondence" },
   { value: "NEW_CORRESPONDENCE", label: "New Correspondence on Office File" },
   { value: "TASK_RELATED", label: "Draft Related to Work Task" },
-  { value: "OTHER_FILE_RELATED", label: "Other File-Related Correspondence" },
 ];
 
 export function Drafts({ toast }: { toast: ToastFn }) {
@@ -104,7 +103,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
       toast("Complete Section, Office File, Draft Nature, Title and Draft Content.", "error"); return;
     }
     if (origin === "DAK_REPLY" && !dakId) { toast("Select the Registered DAK.", "error"); return; }
-    if (origin === "TASK_RELATED" && !taskId) { toast("Select an approved Work Task.", "error"); return; }
+    if (origin === "TASK_RELATED" && !taskId) { toast("Select a Work Task.", "error"); return; }
     setLoading(true);
     const body = new FormData();
     body.set("draft_title", title); body.set("subject", subject); body.set("draft_nature", nature);
@@ -164,9 +163,9 @@ export function Drafts({ toast }: { toast: ToastFn }) {
               </select>
             </>}
             {origin === "TASK_RELATED" && <>
-              <label>Approved Work Task *</label>
+              <label>Work Task *</label>
               <select className="input" value={taskId} required onChange={e => setTaskId(e.target.value)}>
-                <option value="">— Select approved task from this Office File —</option>{tasks.map(t => <option key={t.id} value={t.id}>#{t.task_number} — {t.title} ({t.status})</option>)}
+                <option value="">— Select a task from this Office File —</option>{tasks.map(t => <option key={t.id} value={t.id}>#{t.task_number} — {t.title} ({t.status})</option>)}
               </select>
             </>}
             {origin === "NEW_CORRESPONDENCE" && <>
