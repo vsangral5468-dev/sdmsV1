@@ -198,7 +198,7 @@ function priorityTone(value?: string) {
   return 'blue';
 }
 
-export function WorkTasks({ token, user, toast }: { token: string; user: UserInfo; toast: ToastFn }) {
+export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }: { token: string; user: UserInfo; toast: ToastFn; initialTaskId?: string; onSourceOpened?: () => void }) {
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [tasks, setTasks] = useState<WorkTask[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
@@ -396,6 +396,13 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
       setDetailLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!initialTaskId || loadingTasks) return;
+    const match = tasks.find(task => task.id === initialTaskId);
+    if (match) void openTask(match).finally(() => onSourceOpened?.());
+    else if (tasks.length === 0) onSourceOpened?.();
+  }, [initialTaskId, loadingTasks, tasks, onSourceOpened]);
 
   async function refreshSelectedTask(taskId: string) {
     const detail = await apiRequest<TaskDetail>(`/api/tasks/${taskId}`, token);
