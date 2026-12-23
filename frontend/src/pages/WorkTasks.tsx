@@ -397,6 +397,8 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
     }
   }
 
+  // This component also supports direct links from Draft and Approval records.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const taskId = new URLSearchParams(window.location.search).get("task");
     if (taskId) void openTask({ id: taskId, title: "" });
