@@ -281,7 +281,7 @@ def list_work_tasks_for_draft(
     rows = (
         db.execute(
             text("""
-            SELECT id::text AS id, task_number, task_title, status
+            SELECT id::text AS id, task_number, title AS task_title, status
             FROM public.work_tasks
             WHERE office_file_id::text=:fid
               AND (task_number ILIKE :p OR task_title ILIKE :p)
@@ -314,7 +314,8 @@ def list_office_files_for_reference(
                ou.unit_name AS section_name
         FROM public.office_files f
         LEFT JOIN public.organization_units ou ON ou.id::text = f.section_id::text
-        WHERE (f.file_number ILIKE :p OR f.file_title ILIKE :p)
+        WHERE f.file_status='ACTIVE'
+          AND (f.file_number ILIKE :p OR f.file_title ILIKE :p)
           AND (:sid IS NULL OR f.section_id::text = :sid)
         ORDER BY f.created_at DESC LIMIT :limit
     """),
