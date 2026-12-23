@@ -397,16 +397,14 @@ export function WorkTasks({ token, user, toast, initialTaskId, onSourceOpened }:
     }
   }
 
-  // The detail opener is a local event handler; the source ID and completion callback control this one-shot effect.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!initialTaskId || loadingTasks) return;
-    const match = tasks.find(task => task.id === initialTaskId);
-    if (match) void openTask(match).finally(() => onSourceOpened?.());
-    else {
+    void Promise.resolve().then(() => {
+      if (!initialTaskId || loadingTasks) return;
+      const match = tasks.find(task => task.id === initialTaskId);
+      if (match) return openTask(match).finally(() => onSourceOpened?.());
       toast("The linked Work Task is not available in your current task list.", "error");
       onSourceOpened?.();
-    }
+    });
   }, [initialTaskId, loadingTasks, tasks, onSourceOpened]);
 
   async function refreshSelectedTask(taskId: string) {
