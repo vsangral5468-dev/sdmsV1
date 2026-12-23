@@ -7,7 +7,7 @@ import {
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
-type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string; office_file_id?: string | null; source_receipt_id?: string | null; work_task_id?: string | null; office_file_number?: string | null; source_diary_number?: string | null; work_task_number?: string | null; reference_number?: string | null; draft_origin_type?: string | null };
+type EditingDraft = { id: string; draft_title: string; subject: string; draft_content: string; office_file_id?: string | null; source_receipt_id?: string | null; work_task_id?: string | null; office_file_number?: string | null; source_diary_number?: string | null; work_task_number?: string | null; reference_number?: string | null; draft_origin_type?: string | null; recipients?: { id: string; recipient_name_snapshot: string; designation_snapshot?: string | null; identity_scope?: string | null }[] };
 
 function displayDate(value?: string | null): string {
   if (!value) return "—";
@@ -52,6 +52,7 @@ export function Approvals({ toast, onOpenSource }: { toast: ToastFn; onOpenSourc
         work_task_number: draft.work_task_number,
         reference_number: draft.reference_number,
         draft_origin_type: draft.draft_origin_type,
+        recipients: draft.recipients || [],
       });
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not open draft.", "error");
@@ -144,6 +145,7 @@ export function Approvals({ toast, onOpenSource }: { toast: ToastFn; onOpenSourc
           <p><strong>Draft Type:</strong> {editing.draft_origin_type || "—"}</p><p><strong>Office File:</strong> {editing.office_file_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("file", editing.office_file_id!)}>{editing.office_file_number || "Open Office File"}</button> : "—"}</p>
           <p><strong>Registered DAK:</strong> {editing.source_receipt_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("dak", editing.source_receipt_id!)}>{editing.source_diary_number || "Open DAK"}</button> : "—"}</p><p><strong>Work Task:</strong> {editing.work_task_id ? <button type="button" className="text-blue-600 underline" onClick={() => onOpenSource?.("task", editing.work_task_id!)}>{editing.work_task_number || "Open Task"}</button> : "—"}</p>
           <p><strong>Reference No.:</strong> {editing.reference_number || "—"}</p>
+          <div className="md:col-span-2"><strong>Pertains To:</strong> {editing.recipients?.length ? editing.recipients.map(person => person.recipient_name_snapshot + (person.designation_snapshot ? ` — ${person.designation_snapshot}` : "")).join("; ") : "—"}</div>
         </div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewTitle">Draft Title *</label><input id="reviewTitle" required maxLength={500} className="w-full border rounded px-3 py-2" value={editing.draft_title} onChange={event => setEditing(current => current ? { ...current, draft_title: event.target.value } : current)} /></div>
         <div><label className="block text-sm font-medium mb-1" htmlFor="reviewSubject">Subject</label><input id="reviewSubject" maxLength={500} className="w-full border rounded px-3 py-2" value={editing.subject} onChange={event => setEditing(current => current ? { ...current, subject: event.target.value } : current)} /></div>
