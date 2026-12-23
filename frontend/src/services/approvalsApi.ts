@@ -28,6 +28,9 @@ export type PendingApproval = {
   office_file_id?: string | null;
   source_receipt_id?: string | null;
   work_task_id?: string | null;
+  office_file_number?: string | null;
+  source_diary_number?: string | null;
+  work_task_number?: string | null;
   approver_post_name: string | null;
 };
 
