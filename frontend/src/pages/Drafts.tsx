@@ -107,6 +107,9 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
   }, [officeFileId, originType, taskSearch]);
 
   const visibleDrafts = useMemo(() => statusFilter === "ALL" ? drafts : drafts.filter(d => d.draft_status === statusFilter), [drafts, statusFilter]);
+  const sourceReady = Boolean(sectionId && originType && officeFileId &&
+    (originType !== "DAK_REPLY" || receiptId) &&
+    (originType !== "TASK_CORRESPONDENCE" || workTaskId));
 
   function resetForm() {
     setSectionId(""); setOriginType(""); setOfficeFileId(""); setReceiptId(""); setWorkTaskId("");
@@ -249,6 +252,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
             </div>
           </div>
 
+          {sourceReady && <>
           <div className="border-b pb-4">
             <h3 className="font-semibold mb-2">6. Pertains To</h3>
             <p className="text-xs text-gray-500 mb-3">Select one or more offices, posts, internal contacts or external contacts.</p>
@@ -271,6 +275,7 @@ export function Drafts({ toast, onOpenSource }: { toast: ToastFn; onOpenSource?:
           </div>
 
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={approvalRequired} onChange={event => setApprovalRequired(event.target.checked)} /> Submit this draft for Admin approval</label>
+          </>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={resetForm} className="border px-4 py-2 rounded">Reset</button>
             <button type="submit" disabled={creating || !sectionId || !originType || !officeFileId || !draftNature || !draftTitle.trim() || !draftContent.trim() || (originType === "DAK_REPLY" && !receiptId) || (originType === "TASK_CORRESPONDENCE" && !workTaskId)} className="bg-blue-600 text-white px-5 py-2 rounded disabled:opacity-50">{creating ? "Saving…" : "Create Draft"}</button>
