@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
-type Option = { id: string; name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; task_title?: string; status?: string; identity_scope?: string; designation?: string; organization?: string };
+type Option = { id: string; name?: string; file_number?: string; file_title?: string; diary_number?: string; subject?: string; task_number?: string; task_title?: string; status?: string; identity_scope?: string; designation?: string; organization?: string; kind?: "CONTACT" | "OFFICE" | "POST" };
 type OriginType = "DAK_REPLY" | "FILE_CORRESPONDENCE" | "TASK_CORRESPONDENCE";
 type Draft = {
   id: string; draft_number: string; draft_title: string; subject?: string | null;
@@ -128,7 +128,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     form.append("approval_required", String(approvalRequired));
     if (subject.trim()) form.append("subject", subject.trim());
     if (priorityId) form.append("priority_id", priorityId);
-    selectedPertainsTo.forEach(id => form.append("pertains_to_contact_ids", id));
+    selectedPertainsTo.forEach(id => form.append("pertains_to_items", id));
     if (referenceNumber.trim()) form.append("reference_number", referenceNumber.trim());
     if (originType === "DAK_REPLY") form.append("source_receipt_id", receiptId);
     if (originType === "TASK_CORRESPONDENCE") form.append("work_task_id", workTaskId);
@@ -253,10 +253,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
             <h3 className="font-semibold mb-2">6. Pertains To</h3>
             <p className="text-xs text-gray-500 mb-3">Select one or more active internal or external contacts.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto border rounded p-3">
-              {pertainsToContacts.map(contact => <label key={contact.id} className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={selectedPertainsTo.includes(contact.id)} onChange={event => setSelectedPertainsTo(current => event.target.checked ? [...current, contact.id] : current.filter(id => id !== contact.id))} />
-                <span><span className="font-medium">{contact.name}</span><span className="block text-xs text-gray-500">{contact.identity_scope || "EXTERNAL"}{contact.designation ? ` · ${contact.designation}` : ""}{contact.organization ? ` · ${contact.organization}` : ""}</span></span>
-              </label>)}
+              undefined
               {pertainsToContacts.length === 0 && <p className="text-sm text-gray-500">No active contacts available.</p>}
             </div>
             <p className="text-xs text-gray-500 mt-2">{selectedPertainsTo.length} contact(s) selected.</p>
