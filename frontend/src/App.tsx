@@ -28,6 +28,12 @@ type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null
 
 export default function App() {
   const [page, setPage] = useState<PageKey>('Overview');
+  const [pendingSource, setPendingSource] = useState<{ kind: 'file' | 'dak' | 'task'; id: string } | null>(null);
+  const openSource = useCallback((kind: 'file' | 'dak' | 'task', id: string) => {
+    setPendingSource({ kind, id });
+    setPage(kind === 'file' ? 'Office Files' : kind === 'dak' ? 'Dak Register' : 'Work Tasks');
+  }, []);
+  const clearPendingSource = useCallback(() => setPendingSource(null), []);
   const [token, setToken] = useState(() => localStorage.getItem('smartdms_access_token') ?? '');
   const [user, setUser] = useState<UserInfo>({});
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
@@ -230,14 +236,14 @@ export default function App() {
   const pageContent = () => {
     switch (page) {
       case 'Overview': return <Dashboard documents={documents} go={setPage} apiOnline={apiOnline} token={token}/>;
-      case 'Dak Register': return <DakRegister toast={toast}/>;
-      case 'Approvals': return <Approvals toast={toast}/>;
+      case 'Dak Register': return <DakRegister toast={toast} initialReceiptId={pendingSource?.kind === 'dak' ? pendingSource.id : undefined} onSourceOpened={clearPendingSource}/>;
+      case 'Approvals': return <Approvals toast={toast} onOpenSource={openSource}/>;
       case 'Master Data': return <MasterData token={token} toast={toast}/>;
       case 'Documents': return <Documents toast={toast}/>;
       case 'Search & OCR': return <SearchOCR token={token} toast={toast}/>;
-      case 'Drafts & Notes': return <Drafts toast={toast}/>;
-      case 'Office Files': return <OfficeFiles toast={toast}/>;
-      case 'Work Tasks': return <WorkTasks token={token} user={user} toast={toast}/>;
+      case 'Drafts & Notes': return <Drafts toast={toast} onOpenSource={openSource}/>;
+      case 'Office Files': return <OfficeFiles toast={toast} initialFileId={pendingSource?.kind === 'file' ? pendingSource.id : undefined} onSourceOpened={clearPendingSource}/>;
+      case 'Work Tasks': return <WorkTasks token={token} user={user} toast={toast} initialTaskId={pendingSource?.kind === 'task' ? pendingSource.id : undefined} onSourceOpened={clearPendingSource}/>;
       case 'Dispatch': return <Dispatch toast={toast}/>;
       case 'Reports': return <Reports documents={documents} toast={toast} user={user}/>;
       case 'Miscellaneous Tables': return <MiscellaneousTables token={token} user={user} toast={toast}/>;
