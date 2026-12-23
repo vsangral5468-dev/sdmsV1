@@ -904,3 +904,59 @@ def admin_edit_pending_draft(
     """), {"vid": new_version_id, "did": draft_id})
     db.commit()
     return {"id": draft_id, "status": "PENDING_APPROVAL", "updated": True}
+
+
+@router.patch("/{draft_id}")
+def edit_own_draft(
+    draft_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[Any, Depends(get_current_user)],
+    draft_title: str = Form(..., max_length=500),
+    subject: str | None = Form(None, max_length=500),
+    priority_id: str | None = Form(None),
+    content: str = Form(...),
+):
+    """Owner/Admin may revise a non-approved draft; every edit creates a version."""
+    _guard_database(db)
+    _require_permission(db, user, "drafts.create")
+    if not draft_title.strip() or not content.strip():
+        raise HTTPException(422, "Draft Title and Draft Content are required.")
+    draft = db.execute(text("""
+        SELECT id, created_by_user_id, current_version_id, draft_status
+        FROM public.drafts WHERE id::text=:id FOR UPDATE
+    """), {"id": draft_id}).mappings().first()
+    if not draft:
+        raise HTTPException(404, "Draft not found.")
+    role = db.execute(text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}).scalar()
+    is_admin = str(role or "").strip().lower() in {"admin", "system_admin", "super_admin"}
+    if str(draft["created_by_user_id"]) != str(user.id) and not is_admin:
+        raise HTTPException(403, "Only the draft creator or Admin may edit this draft.")
+    if draft["draft_status"] not in {"DRAFT", "WORKING", "REJECTED"}:
+        raise HTTPException(409, "Only Draft, Working or Rejected drafts can be edited.")
+    latest = db.execute(text("""
+        SELECT COALESCE(MAX(version_number), 0)
+        FROM public.draft_versions WHERE draft_id::text=:did
+    """), {"did": draft_id}).scalar() or 0
+    new_version_id = str(uuid4())
+    now = datetime.now(UTC)
+    db.execute(text("""
+        INSERT INTO public.draft_versions
+        (id, draft_id, version_number, draft_content, content_plain_text,
+         version_status, created_by_user_id, created_at, is_immutable, change_summary)
+        VALUES (:id, :did, :number, :content, :content, 'DRAFT',
+                :uid, :now, false, 'Draft revised by creator/Admin')
+    """), {"id": new_version_id, "did": draft_id, "number": int(latest) + 1,
+           "content": content, "uid": str(user.id), "now": now})
+    db.execute(text("""
+        UPDATE public.draft_versions SET is_immutable=true
+        WHERE draft_id::text=:did AND id::text<>:new_id
+    """), {"did": draft_id, "new_id": new_version_id})
+    db.execute(text("""
+        UPDATE public.drafts
+        SET draft_title=:title, subject=:subject, priority_id=:priority,
+            current_version_id=:vid, draft_status='DRAFT', updated_at=:now
+        WHERE id::text=:did
+    """), {"title": draft_title.strip(), "subject": subject, "priority": priority_id or None,
+           "vid": new_version_id, "now": now, "did": draft_id})
+    db.commit()
+    return {"id": draft_id, "status": "DRAFT", "version_created": int(latest) + 1}
