@@ -873,6 +873,9 @@ def admin_edit_pending_draft(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[Any, Depends(get_current_user)],
     content: str = Form(...),
+    draft_title: str | None = Form(None, max_length=500),
+    subject: str | None = Form(None, max_length=500),
+    priority_id: str | None = Form(None),
     change_summary: str = Form("Admin revision"),
 ):
     _guard_database(db)
@@ -893,13 +896,15 @@ def admin_edit_pending_draft(
     if not content.strip():
         raise HTTPException(422, "Draft content cannot be empty.")
     draft = db.execute(text("""
-        SELECT id, current_version_id, draft_status
+        SELECT id, current_version_id, draft_status, draft_title
         FROM public.drafts WHERE id::text=:id FOR UPDATE
     """), {"id": draft_id}).mappings().first()
     if not draft:
         raise HTTPException(404, "Draft not found.")
     if draft["draft_status"] != "PENDING_APPROVAL":
         raise HTTPException(409, "Only a draft awaiting Admin approval can be edited.")
+    if draft_title is not None and not draft_title.strip():
+        raise HTTPException(422, "Draft Title cannot be empty.")
     latest_version = db.execute(text("""
         SELECT COALESCE(MAX(version_number), 0)
         FROM public.draft_versions WHERE draft_id::text=:did
@@ -919,9 +924,12 @@ def admin_edit_pending_draft(
         WHERE draft_id::text=:did AND id::text<>:new_id
     """), {"did": draft_id, "new_id": new_version_id})
     db.execute(text("""
-        UPDATE public.drafts SET current_version_id=:vid, updated_at=:now
+        UPDATE public.drafts
+        SET current_version_id=:vid, draft_title=COALESCE(:title, draft_title),
+            subject=:subject, priority_id=:priority, updated_at=:now
         WHERE id::text=:did
-    """), {"vid": new_version_id, "now": now, "did": draft_id})
+    """), {"vid": new_version_id, "title": draft_title.strip() if draft_title is not None else None,
+           "subject": subject, "priority": priority_id or None, "now": now, "did": draft_id})
     db.execute(text("""
         UPDATE public.draft_approvals SET draft_version_id=:vid
         WHERE draft_id::text=:did AND approval_status='PENDING'
