@@ -107,9 +107,9 @@ export function Approvals({ toast, onOpenSource }: { toast: ToastFn; onOpenSourc
               <td>{item.draft_title}</td>
               <td>{item.draft_nature || "—"}</td>
               <td className="whitespace-nowrap">
-                {item.source_receipt_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("dak", item.source_receipt_id!)}>Open DAK</button>}
-                {item.work_task_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("task", item.work_task_id!)}>Open Task</button>}
-                {item.office_file_id && <button className="dak-link" onClick={() => onOpenSource?.("file", item.office_file_id!)}>Open File</button>}
+                {item.source_receipt_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("dak", item.source_receipt_id!)}>{item.source_diary_number || "Open DAK"}</button>}
+                {item.work_task_id && <button className="dak-link mr-2" onClick={() => onOpenSource?.("task", item.work_task_id!)}>{item.work_task_number || "Open Task"}</button>}
+                {item.office_file_id && <button className="dak-link" onClick={() => onOpenSource?.("file", item.office_file_id!)}>{item.office_file_number || "Open File"}</button>}
               </td>
               <td>{displayDate(item.assigned_at)}</td>
               <td className="whitespace-nowrap">
