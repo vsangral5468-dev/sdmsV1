@@ -363,6 +363,9 @@ def list_pending(
             text("""
         SELECT da.id, da.draft_id, da.approval_sequence, da.assigned_at,
                d.draft_number, d.draft_title, d.draft_nature, d.draft_status,
+               d.office_file_id::text AS office_file_id,
+               d.source_receipt_id::text AS source_receipt_id,
+               d.work_task_id::text AS work_task_id,
                p.post_name AS approver_post_name
         FROM public.draft_approvals da
         JOIN public.drafts d ON d.id = da.draft_id
