@@ -242,7 +242,7 @@ def draft_masters(
                 SELECT p.id::text AS id, p.post_name AS name, 'POST' AS kind,
                        'INTERNAL' AS identity_scope, NULL AS designation, u.unit_name AS organization
                 FROM public.organization_posts p
-                LEFT JOIN public.organization_units u ON u.id::text=p.department_id::text
+                LEFT JOIN public.organization_units u ON u.id::text=p.unit_id
                 WHERE p.is_active=true
                 ORDER BY name
                 LIMIT :limit
