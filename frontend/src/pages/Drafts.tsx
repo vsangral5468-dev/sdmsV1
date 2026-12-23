@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { API_BASE_URL } from "../services/smartdmsApi";
 import type { ToastFn } from "../types";
 
@@ -113,7 +114,7 @@ export function Drafts({ toast }: { toast: ToastFn }) {
     setDraftContent(""); setSelectedPertainsTo([]); setApprovalRequired(true);
   }
 
-  async function handleCreate(event: React.FormEvent) {
+  async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!token()) { toast("Please sign in again.", "error"); return; }
     setCreating(true);
