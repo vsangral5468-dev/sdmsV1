@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import type { ToastFn } from "../types";
 import {
   createRoute, decideApproval, getRouteSteps, listPending, listPosts,
-  listRoutes, listSubmittableDrafts, submitDraft,
+  listRoutes, listSubmittableDrafts, submitDraft, getDraftReviewDetail, reviseDraftContent,
   type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
@@ -27,6 +27,8 @@ export function Approvals({ toast }: Props) {
   const [deciding, setDeciding] = useState<{ id: string; decision: string } | null>(null);
   const [remarks, setRemarks] = useState("");
   const [busyDecision, setBusyDecision] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<{ id: string; draft_title: string; subject: string; draft_content: string } | null>(null);
+  const [savingRevision, setSavingRevision] = useState(false);
 
   const [drafts, setDrafts] = useState<SubmittableDraft[]>([]);
   const [loadingDrafts, setLoadingDrafts] = useState(false);
@@ -89,6 +91,35 @@ export function Approvals({ toast }: Props) {
   useEffect(() => { void Promise.resolve().then(() => loadPosts()); }, [loadPosts]);
 
   const submittable = drafts.filter(d => d.draft_status === "DRAFT" || d.draft_status === "WORKING" || d.draft_status === "REJECTED");
+
+  async function openDraftEditor(draftId: string) {
+    try {
+      const detail = await getDraftReviewDetail(draftId);
+      setEditingDraft({
+        id: detail.id,
+        draft_title: detail.draft_title,
+        subject: detail.subject || "",
+        draft_content: detail.versions?.[0]?.content_text || "",
+      });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not open draft for editing.", "error");
+    }
+  }
+
+  async function saveDraftRevision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDraft) return;
+    setSavingRevision(true);
+    try {
+      const result = await reviseDraftContent(editingDraft.id, editingDraft);
+      toast(`Revision ${result.version_number} saved. Review the revised text and approve it explicitly.`, "success");
+      setEditingDraft(null);
+      await loadPending();
+      await loadDrafts();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Draft revision could not be saved.", "error");
+    } finally { setSavingRevision(false); }
+  }
 
   async function confirmDecision() {
     if (!deciding) return;
@@ -189,6 +220,8 @@ export function Approvals({ toast }: Props) {
                   <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "APPROVED" }); setRemarks(""); }}>Approve</button>
                   {" · "}
                   <button className="dak-link" onClick={() => { setDeciding({ id: p.id, decision: "REJECTED" }); setRemarks(""); }}>Reject</button>
+                  {" · "}
+                  <button className="dak-link" onClick={() => void openDraftEditor(p.draft_id)}>Edit draft</button>
                 </>}
               </td>
             </tr>)}
@@ -196,13 +229,13 @@ export function Approvals({ toast }: Props) {
               <td colSpan={6}>
                 <div className="dak-form">
                   <div className="dak-field dak-field-full">
-                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} (optional)</label>
+                    <label htmlFor="decisionRemarks">Remarks for {deciding.decision.toLowerCase()} {deciding.decision === "REJECTED" ? "*" : "(optional)"}</label>
                     <textarea id="decisionRemarks" rows={2} value={remarks} onChange={e => setRemarks(e.target.value)}
                       placeholder={deciding.decision === "REJECTED" ? "Explain what must change…" : "Optional approval note…"} />
                   </div>
                   <div className="dak-form-footer">
                     <button type="button" className="dak-btn" onClick={() => { setDeciding(null); setRemarks(""); }}>Cancel</button>
-                    <button type="button" className="dak-btn dak-btn-primary" disabled={busyDecision} onClick={() => void confirmDecision()}>
+                    <button type="button" className="dak-btn dak-btn-primary" disabled={busyDecision || (deciding.decision === "REJECTED" && !remarks.trim())} onClick={() => void confirmDecision()}>
                       {busyDecision ? "Recording…" : `Confirm ${deciding.decision.toLowerCase()}`}
                     </button>
                   </div>
@@ -311,5 +344,15 @@ export function Approvals({ toast }: Props) {
           </table></div>}
       </section>
     </>}
+    {editingDraft && <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <form onSubmit={saveDraftRevision} className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+        <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">Revise outgoing draft</h2><button type="button" className="text-2xl" onClick={() => setEditingDraft(null)}>×</button></div>
+        <p className="text-sm text-gray-600">Saving creates a new version. The revised version must still be explicitly approved.</p>
+        <div><label className="block text-sm font-medium mb-1" htmlFor="reviewDraftTitle">Draft Title *</label><input id="reviewDraftTitle" required maxLength={500} className="w-full border rounded px-3 py-2" value={editingDraft.draft_title} onChange={e => setEditingDraft(current => current ? { ...current, draft_title: e.target.value } : current)} /></div>
+        <div><label className="block text-sm font-medium mb-1" htmlFor="reviewDraftSubject">Subject</label><input id="reviewDraftSubject" maxLength={500} className="w-full border rounded px-3 py-2" value={editingDraft.subject} onChange={e => setEditingDraft(current => current ? { ...current, subject: e.target.value } : current)} /></div>
+        <div><label className="block text-sm font-medium mb-1" htmlFor="reviewDraftContent">Draft Content *</label><textarea id="reviewDraftContent" required rows={16} className="w-full border rounded px-3 py-3 font-serif leading-7" value={editingDraft.draft_content} onChange={e => setEditingDraft(current => current ? { ...current, draft_content: e.target.value } : current)} /></div>
+        <div className="flex justify-end gap-2"><button type="button" className="dak-btn" onClick={() => setEditingDraft(null)}>Cancel</button><button type="submit" className="dak-btn dak-btn-primary" disabled={savingRevision || !editingDraft.draft_content.trim()}>{savingRevision ? "Saving…" : "Save new version"}</button></div>
+      </form>
+    </div>}
   </div>;
 }
