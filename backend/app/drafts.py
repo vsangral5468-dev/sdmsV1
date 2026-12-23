@@ -36,7 +36,7 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2GB
 CHUNK_SIZE = 10 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".xls", ".csv", ".pptx", ".txt", ".md"}
 
-DRAFT_STATUSES = {"DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "DISPATCHED"}
+DRAFT_STATUSES = {"DRAFT", "WORKING", "PENDING_APPROVAL", "APPROVED", "REJECTED", "DISPATCHED"}
 DRAFT_FORMATS = {"LETTER", "MEMO", "NOTE", "ORDER", "REPORT"}
 REFERENCE_TYPES = {"DAK_RECEIPT", "OFFICE_FILE", "NONE"}
 DRAFT_ORIGIN_TYPES = {"DAK_REPLY", "FILE_CORRESPONDENCE", "TASK_CORRESPONDENCE"}
@@ -674,7 +674,7 @@ def create_draft(
                 "created_by_user_id": str(user.id),
                 "created_at": now,
                 "updated_at": now,
-                "draft_status": "PENDING_APPROVAL" if approval_required else "DRAFT",
+                "draft_status": "PENDING_APPROVAL" if approval_required else "WORKING",
             },
         )
 
@@ -773,7 +773,7 @@ def create_draft(
 
         db.commit()
         return {"id": draft_id, "draft_number": draft_number,
-                "status": "PENDING_APPROVAL" if approval_required else "DRAFT"}
+                "status": "PENDING_APPROVAL" if approval_required else "WORKING"}
     except HTTPException:
         db.rollback()
         raise
@@ -831,7 +831,7 @@ def revise_draft_content(
             {"id": version_id, "did": draft_id, "version": next_version,
              "content": draft_content.strip(), "uid": str(user.id), "at": now},
         )
-        new_status = "PENDING_APPROVAL" if draft["draft_status"] in {"PENDING_APPROVAL", "REJECTED"} else "DRAFT"
+        new_status = "PENDING_APPROVAL" if draft["draft_status"] in {"PENDING_APPROVAL", "REJECTED"} else "WORKING"
         db.execute(
             text("""
                 UPDATE public.drafts
