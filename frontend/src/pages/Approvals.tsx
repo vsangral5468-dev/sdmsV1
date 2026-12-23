@@ -4,7 +4,8 @@ import type { ToastFn } from "../types";
 import {
   createRoute, decideApproval, getRouteSteps, listPending, listPosts,
   listRoutes, listSubmittableDrafts, submitDraft,
-  getDraftReview, saveAdminDraftRevision,\n  type DraftReview, type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
+  getDraftReview, saveAdminDraftRevision,
+  type DraftReview, type ApprovalRoute, type PendingApproval, type PostOption, type RouteStep, type SubmittableDraft,
 } from "../services/approvalsApi";
 import "./dak/DakRegister.css";
 
