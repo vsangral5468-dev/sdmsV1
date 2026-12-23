@@ -95,6 +95,8 @@ def _draft_view(row) -> dict:
         "reference_type": row.get("reference_type"),
         "draft_origin_type": row.get("draft_origin_type"),
         "work_task_id": str(row["work_task_id"]) if row.get("work_task_id") else None,
+        "work_task_number": row.get("work_task_number"),
+        "work_task_title": row.get("work_task_title"),
         "draft_status": row["draft_status"],
         "draft_format": row.get("draft_format"),
         "enable_multi_sign": row.get("enable_multi_sign", False),
@@ -319,6 +321,7 @@ def list_drafts(
         SELECT d.*,
                f.file_number AS office_file_number,
                r.diary_number AS source_diary_number,
+               wt.task_number AS work_task_number, wt.title AS work_task_title,
                ou.unit_name AS section_name,
                sc.category_name AS category_name,
                ss.subcategory_name AS subcategory_name,
@@ -329,6 +332,7 @@ def list_drafts(
         FROM public.drafts d
         LEFT JOIN public.office_files f ON f.id::text = d.office_file_id::text
         LEFT JOIN public.document_receipts r ON r.id::text = d.source_receipt_id::text
+        LEFT JOIN public.work_tasks wt ON wt.id::text = d.work_task_id::text
         LEFT JOIN public.organization_units ou ON ou.id::text = d.section_id::text
         LEFT JOIN public.subject_categories sc ON sc.id::text = d.category_id::text
         LEFT JOIN public.subject_subcategories ss ON ss.id::text = d.subcategory_id::text
@@ -493,6 +497,12 @@ def create_draft(
 
     if not section_id or not office_file_id:
         raise HTTPException(422, "Select Section and Office File first.")
+    valid_file = db.execute(text("""
+        SELECT 1 FROM public.office_files
+        WHERE id::text=:file_id AND section_id::text=:section_id
+    """), {"file_id": office_file_id, "section_id": section_id}).scalar()
+    if not valid_file:
+        raise HTTPException(422, "The selected Office File does not belong to the selected Section.")
     if not draft_nature.strip():
         raise HTTPException(422, "Draft Nature is required.")
     if not content.strip():
@@ -863,8 +873,18 @@ def admin_edit_pending_draft(
 ):
     _guard_database(db)
     _require_permission(db, user, "drafts.approve")
-    role = db.execute(text("SELECT role FROM public.users WHERE id=:uid"), {"uid": user.id}).scalar()
-    if str(role or "").strip().lower() not in {"admin", "system_admin", "super_admin"}:
+    legacy_role = db.execute(text("SELECT LOWER(role) FROM public.users WHERE id=:uid AND is_active=true"), {"uid": user.id}).scalar()
+    is_admin = str(legacy_role or "").strip() in {"admin", "system_admin", "super_admin"}
+    if not is_admin:
+        is_admin = bool(db.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.user_roles ur
+                JOIN public.app_roles r ON r.id=ur.role_id AND r.is_active=true
+                JOIN public.users u ON u.id=ur.user_id AND u.is_active=true
+                WHERE ur.user_id=:uid AND LOWER(r.role_code) IN ('admin','system_admin','super_admin')
+            )
+        """), {"uid": user.id}).scalar())
+    if not is_admin:
         raise HTTPException(403, "Only Admin may revise a pending draft.")
     if not content.strip():
         raise HTTPException(422, "Draft content cannot be empty.")
