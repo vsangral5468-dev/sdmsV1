@@ -401,7 +401,9 @@ export function WorkTasks({ token, user, toast }: { token: string; user: UserInf
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const taskId = new URLSearchParams(window.location.search).get("task");
-    if (taskId) void openTask({ id: taskId, title: "" });
+    if (taskId) void Promise.resolve().then(() => openTask({ id: taskId, title: "" }));
+  // openTask is intentionally invoked once for the initial deep link.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function refreshSelectedTask(taskId: string) {
