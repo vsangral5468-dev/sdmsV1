@@ -225,6 +225,8 @@ export function OfficeFiles({ toast }: Props) {
     } finally { setDetailBusy(false); }
   }
 
+  // This component also supports direct links from Draft and Approval records.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const fileId = new URLSearchParams(window.location.search).get("file");
     if (fileId) void openDetails(fileId);
