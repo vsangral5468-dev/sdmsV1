@@ -242,7 +242,8 @@ def draft_masters(
                 SELECT p.id::text AS id, p.post_name AS name, 'POST' AS kind,
                        'INTERNAL' AS identity_scope, NULL AS designation, u.unit_name AS organization
                 FROM public.organization_posts p
-                LEFT JOIN public.organization_units u ON u.id=p.department_id
+                LEFT JOIN public.organization_units u ON u.id::text=p.department_id::text
+                WHERE p.is_active=true
                 ORDER BY name
                 LIMIT :limit
             """),
@@ -735,7 +736,7 @@ def create_draft(
                         text("""
                             SELECT id::text AS id, post_name AS name, NULL::text AS designation,
                                    NULL::text AS address, NULL::text AS email, NULL::text AS phone
-                            FROM public.organization_posts WHERE id::text=:id
+                            FROM public.organization_posts WHERE id::text=:id AND is_active=true
                         """), {"id": identity_id},
                     ).mappings().first()
                     identity_columns["organization_post_id"] = identity_id
