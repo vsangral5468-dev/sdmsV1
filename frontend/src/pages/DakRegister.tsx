@@ -15,7 +15,7 @@ import {
 } from "../services/adminMasterDataApi";
 import { uploadAndIndexFile } from "../services/uploadApi";
 
-type Props = { toast: ToastFn };
+type Props = { toast: ToastFn; initialReceiptId?: string; onSourceOpened?: () => void };
 type MasterConfig = { key: string; label: string; endpoint: string; nameField: string; required?: boolean };
 
 const MASTER_CONFIG: MasterConfig[] = [
@@ -46,7 +46,7 @@ function masterLabel(item: MasterItem, field: string): string {
   return typeof value === "string" && value.trim() ? value : String(item.id);
 }
 
-export function DakRegister({ toast }: Props) {
+export function DakRegister({ toast, initialReceiptId, onSourceOpened }: Props) {
   const [rows, setRows] = useState<Receipt[]>([]);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
@@ -254,6 +254,11 @@ export function DakRegister({ toast }: Props) {
       console.log("🔵 [OPEN] 6. detailBusy set to false.");
     }
   }
+
+  useEffect(() => {
+    if (!initialReceiptId) return;
+    void openDetails(initialReceiptId).finally(() => onSourceOpened?.());
+  }, [initialReceiptId, onSourceOpened]);
 
   function renderMaster(config: MasterConfig) {
     const items = masters[config.key] ?? [];
