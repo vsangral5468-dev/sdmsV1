@@ -34,7 +34,6 @@ def downgrade() -> None:
     op.drop_constraint("ck_drafts_origin_type", "drafts", type_="check")
     op.drop_constraint("fk_drafts_work_task_id", "drafts", type_="foreignkey")
     op.drop_index("ix_drafts_work_task_id", table_name="drafts")
-    op.alter_column("draft_approvals", "approver_post_id", existing_type=sa.Uuid(), nullable=False)
     op.drop_column("draft_versions", "content_text")
     op.drop_column("drafts", "work_task_id")
     op.drop_column("drafts", "draft_origin_type")
